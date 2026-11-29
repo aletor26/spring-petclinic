@@ -108,3 +108,49 @@ de despliegues también es opcional. Para puntuar una ventana, configura
 servicio. `POST /observation/deviation` recibe las cinco columnas numéricas
 como objeto JSON. Si todavía falta la referencia devuelve HTTP 503. Los dos
 endpoints devuelven observaciones y carecen de acciones sobre Argo Rollouts.
+
+## Recolección del dataset
+
+Estos scripts se ejecutan en la VM, desde la raíz del repo. Consultan Prometheus y Loki con
+`kubectl`, sin port-forward, y solo usan la biblioteca estándar de Python.
+
+| Archivo | Uso |
+|---|---|
+| `evidence.py` | Consultas de señales, series y logs. **La inferencia debe usar este mismo módulo** (`HttpSource` dentro del clúster) |
+| `collect_runs.py` | Recolecta ventanas sanas de `train` y `calibration` sin supervisión |
+| `export_window.py` | Exporta un despliegue real: un piloto o una corrida final |
+
+Antes de recolectar, despliega una preview sana y **no la promuevas**:
+
+```bash
+python3 analyzer/collect_runs.py --dry-run        # revisa el clúster y muestra lo pendiente
+flock -n ~/cluster.lock python3 analyzer/collect_runs.py --total 50
+```
+
+- `--total 50` recolecta 30 ventanas de `train` y 20 de `calibration`; `--total 30`, 18 y 12.
+  Las cargas (3, 5 y 10 iteraciones/s) y las particiones se intercalan.
+- Antes de cada ventana se borran las visitas de k6 y se **reinician los pods de ambas versiones**.
+  Así las corridas no comparten el estado de la JVM, y active se mide igual que una preview:
+  recién iniciada y con el mismo calentamiento. Siguen compartiendo la VM y PostgreSQL.
+- El Job de k6 sale del AnalysisTemplate instalado en el clúster.
+- Si se corta, se vuelve a ejecutar el mismo comando y continúa con lo que falta. Se detiene
+  después de 3 corridas seguidas sin éxito.
+
+Después de cada piloto o corrida final, y de su `promote` o `abort`:
+
+```bash
+python3 analyzer/export_window.py --dataset data/pilotos.csv   # data/finales.csv para las finales
+```
+
+Para la caída de PostgreSQL y `/oups`, agrega `--fault postgres-down` o `--fault oups`. Para
+probar el exportador sin agregar filas, usa `--solo-evidencia` en lugar de `--dataset`. Cada
+corrida se exporta una sola vez. `reference_model.py` necesita un CSV que una `ventanas.csv` con
+los pilotos o con las corridas finales, **nunca con ambos**.
+
+Cada corrida se guarda en `data/runs/<run_id>/`: `metadata.json`, `metrics.json`, `logs.jsonl` y
+el archivo original de k6. Las ventanas con datos faltantes, huecos, poco tráfico o una cantidad
+incorrecta de pods se conservan ahí, pero van a `data/descartes.csv` y no al dataset.
+
+`fault` solo aparece en `metadata.json`, para evaluar los resultados. **No debe llegar a las
+señales ni al veredicto.** Los logs se guardan completos, así que quien los analice debe excluir
+los mensajes que contengan `FAULT=`.
