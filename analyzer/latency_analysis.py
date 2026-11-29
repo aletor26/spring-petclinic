@@ -12,7 +12,7 @@ from scipy.stats import mannwhitneyu
 from k6_report import build_report
 
 
-def latency_analysis(path, records=None, min_samples=2, block_seconds=None):
+def latency_analysis(path, records=None, min_samples=2, block_seconds=None, *, include_blocks=False):
     if min_samples < 2 or (block_seconds is not None and block_seconds < 1):
         raise ValueError("mínimo por destino >= 2 y tamaño de bloque positivo")
     report = build_report(path, records, include_samples=True)
@@ -38,6 +38,8 @@ def latency_analysis(path, records=None, min_samples=2, block_seconds=None):
             shared = sorted(active.keys() & preview.keys())
             a = [median(active[i]) for i in shared]
             b = [median(preview[i]) for i in shared]
+            if include_blocks:
+                op["blocks"] = list(zip(shared, a, b))
         else:
             a, b = active.get(0, []), preview.get(0, [])
         result = {"active_units": len(a), "preview_units": len(b),
