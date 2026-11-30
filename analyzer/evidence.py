@@ -19,6 +19,10 @@ from k6_report import read_samples
 # Mismo orden que reference_model.FEATURES (lo comprueba test_evidence.py).
 FEATURES = ("vets_p95_ms", "process_cpu_ratio", "heap_mib", "gc_pause_seconds",
             "pool_active_mean")
+# 1: pool_active_mean era el promedio de un indicador leído cada 15 s (casi siempre 0).
+# 2: usa el tiempo acumulado de uso de las conexiones y agrega `health`.
+# No se deben mezclar versiones entre entrenamiento, calibración y evaluación.
+EVIDENCE_VERSION = 2
 SCRAPE_SECONDS = 15
 PODS_PER_VERSION = 2
 MIN_COVERAGE = 0.9        # lecturas de Prometheus por pod
@@ -104,7 +108,10 @@ def feature_queries(pod_hash, window):
         "heap_mib": "avg(sum by (pod) (avg_over_time("
                     f'jvm_memory_used_bytes{{{s},area="heap"}}{w}))) / 1048576',
         "gc_pause_seconds": f"avg(sum by (pod) (increase(jvm_gc_pause_seconds_sum{{{s}}}{w})))",
-        "pool_active_mean": f"avg(avg_over_time(hikaricp_connections_active{{{s}}}{w}))",
+        # Segundos de uso / segundos de ventana = conexiones ocupadas en promedio por pod.
+        # El uso se suma al devolver la conexión, así que no depende del instante de lectura.
+        "pool_active_mean": "avg(sum by (pod) (increase("
+                            f"hikaricp_connections_usage_seconds_sum{{{s}}}{w}))) / {window}",
     }
 
 
@@ -130,6 +137,10 @@ def series_queries(pod_hash):
         "gc_pause_seconds_total": f"sum by (pod) (jvm_gc_pause_seconds_sum{{{s}}})",
         "pool_active": f"hikaricp_connections_active{{{s}}}",
         "pool_pending": f"hikaricp_connections_pending{{{s}}}",
+        "pool_max": f"hikaricp_connections_max{{{s}}}",
+        "pool_usage_seconds_total": f"hikaricp_connections_usage_seconds_sum{{{s}}}",
+        "pool_usage_count": f"hikaricp_connections_usage_seconds_count{{{s}}}",
+        "pool_timeouts_total": f"hikaricp_connections_timeout_total{{{s}}}",
         "http_requests_total": "sum by (pod, uri, method, status) "
                                f"(http_server_requests_seconds_count{{{s}}})",
         "restarts_total": "kube_pod_container_status_restarts_total"
@@ -190,6 +201,104 @@ def collect_target(prometheus, pod_hash, start, end, rate):
         "series": series,
         "queries": {"features": queries, "quality": checks, "series": all_series},
     }
+
+
+def health_queries(pod_hash):
+    selector(pod_hash)  # valida el hash
+    return {
+        "ready_replicas": "kube_replicaset_status_ready_replicas"
+                          f'{{namespace="petclinic",replicaset="petclinic-{pod_hash}"}}',
+        "restarts": "kube_pod_container_status_restarts_total"
+                    f'{{namespace="petclinic",container="petclinic",pod=~"petclinic-{pod_hash}-.+"}}',
+    }
+
+
+# La misma fuente que la alerta PostgresDown. La serie sigue existiendo al escalar a 0.
+POSTGRES_QUERY = ('kube_statefulset_status_replicas_ready'
+                  '{namespace="petclinic",statefulset="petclinic-db"}')
+
+
+def raw_samples(prometheus, query, start, end, label=None):
+    """Lecturas originales en (start, end], agrupadas por etiqueta, y la última anterior.
+
+    No usa query_range porque repite el último valor hasta 5 min y ocultaría los huecos.
+    """
+    lookback = round(end - start) + 2 * SCRAPE_SECONDS
+    inside, before = {}, {}
+    for row in instant(prometheus, f"{query}[{lookback}s]", end):
+        key = row["metric"].get(label, "") if label else ""
+        for at, value in row["values"]:
+            at, value = float(at), float(value)
+            if not math.isfinite(value):
+                continue
+            if at > start:
+                inside.setdefault(key, []).append((at, value))
+            elif key not in before or at > before[key][0]:
+                before[key] = (at, value)
+    return {key: sorted(values) for key, values in inside.items()}, before
+
+
+def collect_health(prometheus, hashes, start, end):
+    """Salud observada, en el formato que leen los guardarraíles, y su detalle.
+
+    Un problema observado siempre se informa. Para afirmar que no hubo problemas se exige
+    cobertura suficiente; si falta, el campo queda ausente (nunca 0 ni false).
+    Solo describe lo observado: decidir a qué versión se atribuye le toca al guardarraíl.
+    """
+    expected = (end - start) / SCRAPE_SECONDS
+    needed = MIN_COVERAGE * expected
+    health, detail = {}, {}
+
+    found, _ = raw_samples(prometheus, POSTGRES_QUERY, start, end)
+    samples = found.get("", [])
+    down = [at for at, value in samples if value < 1]
+    if down or len(samples) >= needed:
+        health["postgres_shared_outage"] = bool(down)
+    detail["postgres"] = {
+        "samples": len(samples), "samples_expected": expected,
+        "not_ready_samples": len(down),
+        "first_not_ready": iso(down[0]) if down else None,
+        "last_not_ready": iso(down[-1]) if down else None,
+        "query": POSTGRES_QUERY,
+    }
+
+    for target, pod_hash in hashes.items():
+        queries = health_queries(pod_hash)
+        found, _ = raw_samples(prometheus, queries["ready_replicas"], start, end)
+        ready = [value for _, value in found.get("", [])]
+        missing = max((PODS_PER_VERSION - value for value in ready), default=0)
+        observed = health[target] = {}
+        if missing > 0 or len(ready) >= needed:
+            observed["pods_down"] = int(max(missing, 0))
+
+        counters, before = raw_samples(prometheus, queries["restarts"], start, end, "pod")
+        restarts = {}
+        for pod, values in counters.items():
+            # Sin lectura previa, la primera sirve de base: no se cuentan reinicios anteriores.
+            steps = ([before[pod]] if pod in before else []) + values
+            restarts[pod] = int(sum(max(0, b[1] - a[1]) for a, b in zip(steps, steps[1:])))
+        total = sum(restarts.values())
+        count = sum(len(values) for values in counters.values())
+        if total or count >= needed * PODS_PER_VERSION:
+            observed["restarts"] = total
+        detail[target] = {
+            "pods_expected": PODS_PER_VERSION, "ready_samples": len(ready),
+            "min_ready": int(min(ready)) if ready else None,
+            "not_ready_samples": sum(value < PODS_PER_VERSION for value in ready),
+            "restarts_by_pod": restarts, "restart_samples": count,
+            "samples_expected": expected, "queries": queries,
+        }
+    return health, detail
+
+
+def unhealthy_reasons(health):
+    """Problemas observados que impiden usar una ventana como referencia sana."""
+    reasons = ["PostgreSQL no estuvo listo"] if health.get("postgres_shared_outage") else []
+    for target in ("active", "preview"):
+        for field in ("pods_down", "restarts"):
+            if health[target].get(field):
+                reasons.append(f"{target}: {field}={health[target][field]}")
+    return reasons
 
 
 def collect_logs(loki, hashes, start, end):

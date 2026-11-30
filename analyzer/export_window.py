@@ -17,8 +17,9 @@ import sys
 import time
 from pathlib import Path
 
-from evidence import (FEATURES, EvidenceError, KubectlSource, collect_logs, collect_target,
-                      epoch, iso, k6_window)
+from evidence import (EVIDENCE_VERSION, FEATURES, EvidenceError, KubectlSource,
+                      collect_health, collect_logs, collect_target, epoch, iso, k6_window,
+                      unhealthy_reasons)
 from k6_report import json_lines
 
 REPO = Path(__file__).resolve().parents[1]
@@ -159,6 +160,7 @@ def export_run(metadata, k6_name, row_target, dataset, data=DATA, fallback=None,
     partial.mkdir(parents=True)
 
     window, rate = seconds(metadata["window"]), int(metadata["rate"])
+    run_problems = list(problems)   # detectados durante la corrida; no se pueden recalcular
     problems, k6, digest, span = list(problems), None, None, None
     if k6_name:
         digest = copy(k6_name, partial / k6_name)
@@ -179,14 +181,20 @@ def export_run(metadata, k6_name, row_target, dataset, data=DATA, fallback=None,
         time.sleep(max(0, end + INGESTION_SECONDS - time.time()))
 
     hashes = {"active": metadata["active_hash"], "preview": metadata["preview_hash"]}
-    metrics = {"start": iso(start), "end": iso(end), "targets": {}}
+    metrics = {"evidence_version": EVIDENCE_VERSION,
+               "start": iso(start), "end": iso(end), "targets": {}}
     for target, pod_hash in hashes.items():
         metrics["targets"][target] = collect_target(prometheus, pod_hash, start, end, rate)
+    metrics["health"], metrics["health_detail"] = collect_health(prometheus, hashes, start, end)
+    if metadata["split"] != "evaluation":
+        # En la evaluación, estos problemas son justo lo que se quiere detectar.
+        problems += unhealthy_reasons(metrics["health"])
     row_evidence = metrics["targets"][row_target]
     problems += row_evidence["quality"]["problems"]
     logs = collect_logs(loki, hashes, start, end)
 
-    complete = {**metadata, "row_target": row_target, "start": iso(start), "end": iso(end),
+    complete = {**metadata, "evidence_version": EVIDENCE_VERSION,
+                "run_problems": run_problems, "row_target": row_target, "start": iso(start), "end": iso(end),
                 "k6_file": k6_name, "k6_sha256": digest, "k6": k6,
                 "valid_window": not problems, "problems": problems}
     write_json(partial / "metadata.json", complete)
@@ -270,6 +278,7 @@ def main():
     for target, evidence in metrics["targets"].items():
         print(f"  {target:8} {json.dumps(evidence['features'])}")
         print(f"           lecturas por pod: {evidence['quality']['samples_by_pod']}")
+    print(f"  salud: {json.dumps(metrics['health'])}")
     print(f"  logs WARN/ERROR: {len(logs)}")
     print("Ventana válida" if result["valid_window"]
           else "Ventana NO válida: " + " | ".join(result["problems"]))
