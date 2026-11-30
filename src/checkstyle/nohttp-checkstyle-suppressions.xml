@@ -12,4 +12,6 @@
 	<suppress files="k8s[\\/]bluegreen[\\/].*" checks="NoHttp"/>
 	<!-- Observabilidad local: Prometheus, Loki, Grafana y Alertmanager dentro del clúster kind, sin TLS -->
 	<suppress files="k8s[\\/]observability[\\/].*" checks="NoHttp"/>
+	<!-- API del analizador: acceso interno por Service de Kubernetes, sin TLS -->
+	<suppress files="k8s[\\/]aiops[\\/].*" checks="NoHttp"/>
 </suppressions>

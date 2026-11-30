@@ -44,5 +44,11 @@ out/
 
 ### CSS ###
 _site/
+__pycache__/
+*.pyc
+.venv/
+/records/
+/data/
+/models/
 *.css
 !petclinic.css

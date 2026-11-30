@@ -1,5 +1,8 @@
 # Latencias de k6 por revisión de PetClinic
 
+La API también ofrece veredictos persistidos, simulaciones y un adaptador para
+las señales de B. Ver [la guía de integración de C](INTEGRACION.md).
+
 Desde la raíz del repositorio, con Python 3, se puede analizar un archivo de la
 carpeta `k6/results/` del artefacto `bluegreen-evidencias`. El mismo formato
 se obtiene del clúster con `k8s/bluegreen/bg.sh results`.
