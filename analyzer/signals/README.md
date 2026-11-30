@@ -33,6 +33,14 @@ Propuesta de campos internos para la primera exportación. Los nombres de los ar
 
 ## Entrega de B para C
 
+### Lectura de las carpetas de export_window.py
+
+También se aceptan las exportaciones finalizadas de A. El lector comprueba `active_hash` y `preview_hash` de metadata.json frente al nombre original de k6. Para las señales que leen métricas contrasta los hashes y el intervalo con metrics.json. Obtiene el tráfico de `k6.requests`, las cinco variables de `targets.preview.features` y las series de `targets.<destino>.series.heap_used_bytes`. Usa las lecturas por pod en la ventana de medición [inicio, fin), convierte bytes a MiB y aplica los mínimos por minuto. El indicador post-GC del pool long-lived es una proporción y requiere un denominador compatible para utilizarse como memoria absoluta.
+
+Para Loki se admite el formato `target, hash, level, line`. Se extrae el mensaje del JSON interno cuando corresponde. El exportador publica la carpeta final después de completar la consulta a Loki, por lo que un logs.jsonl vacío en esa carpeta representa cero eventos. La salud de PostgreSQL compartido y el estado de los pods requieren evidencia observada para evaluar los guardarraíles. La etiqueta experimental queda reservada para la evaluación posterior.
+
+### API de Python
+
 Desde el entorno de Python del analizador, C puede importar `run` de `signals.runner` y llamar a `run(Path(carpeta), model_path=Path(modelo), parameters=parametros)`. Cada señal devuelve `name`, `status`, `severity`, `critical`, `regression`, `comparable` y `reasons`. Los nombres son `guardrails`, `latency`, `memory`, `logs` e `isolation_forest`.
 
 Los guardarraíles comunican incumplimientos atribuibles con `critical=true` y quedan fuera de la suma. Una base compartida caída produce `insufficient` y `comparable=false`. Los fallos de lectura o formato producen `error`. Una desviación de Isolation Forest aporta evidencia adicional y por sí sola deja `regression=false`. C aplica el orden de la Tabla 10 y la decisión acordada sobre el modo de observación del modelo.
