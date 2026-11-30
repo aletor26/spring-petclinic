@@ -11,11 +11,19 @@ from unittest.mock import patch
 import collect_runs
 import evidence
 import export_window
+import reexport
 import reference_model
 
 START = evidence.epoch("2026-11-29T22:00:00Z")
 WINDOW = 60
 RATE = 5
+
+
+def raw(pod, values, start=None):
+    """Serie con lecturas originales cada 15 s; por defecto empiezan dentro de la ventana."""
+    first = START + 5 if start is None else start
+    return {"metric": {"pod": pod} if pod else {},
+            "values": [[first + 15 * i, value] for i, value in enumerate(values)]}
 
 
 class FakePrometheus:
@@ -33,6 +41,10 @@ class FakePrometheus:
         for fragment, result in self.overrides.items():
             if fragment in query:
                 return result
+        if query.startswith("kube_"):
+            value = "0" if "restarts" in query else "2" if "replicaset" in query else "1"
+            pods = ("p1", "p2") if "restarts" in query else (None,)
+            return [raw(pod, [value] * 4) for pod in pods]
         if "count_over_time" in query:
             return [{"metric": {"pod": f"p{i}"}, "value": [0, "4"]} for i in (1, 2)]
         if "requests_seconds_count" in query:
@@ -108,6 +120,52 @@ class EvidenceTest(unittest.TestCase):
         for expected in ("hay 1", "huecos en p1", "poco tráfico"):
             self.assertIn(expected, text)
 
+    def test_pool_uses_accumulated_time_and_divides_by_window(self):
+        query = evidence.feature_queries("abc1", 600)["pool_active_mean"]
+        self.assertIn("increase(hikaricp_connections_usage_seconds_sum{", query)
+        self.assertTrue(query.endswith("[600s]))) / 600"), query)
+        self.assertNotIn("hikaricp_connections_active", query)
+
+    def health(self, overrides=None):
+        prometheus = FakePrometheus(overrides)
+        return evidence.collect_health(prometheus, {"active": "aaa", "preview": "bbb"},
+                                       START, START + WINDOW)
+
+    def test_healthy_window_has_explicit_zeros(self):
+        health, _ = self.health()
+        self.assertEqual(health, {"postgres_shared_outage": False,
+                                  "active": {"pods_down": 0, "restarts": 0},
+                                  "preview": {"pods_down": 0, "restarts": 0}})
+        self.assertEqual(evidence.unhealthy_reasons(health), [])
+
+    def test_missing_or_partial_observations_are_omitted(self):
+        for response in ([], [raw("p1", ["1"])]):
+            overrides = {"statefulset_status": response, "replicaset_status": [],
+                         "restarts_total": [raw("p1", ["0"])]}
+            health, _ = self.health(overrides)
+            self.assertEqual(health, {"active": {}, "preview": {}})
+
+    def test_observed_failures_are_reported_even_with_gaps(self):
+        health, detail = self.health({
+            "statefulset_status": [raw(None, ["0"])],
+            'replicaset="petclinic-bbb"': [raw(None, ["2", "1"])],
+            "petclinic-bbb-.+": [raw("p1", ["3", "4"])],
+        })
+        self.assertIs(health["postgres_shared_outage"], True)
+        self.assertEqual(health["preview"], {"pods_down": 1, "restarts": 1})
+        self.assertEqual(health["active"], {"pods_down": 0, "restarts": 0})
+        self.assertEqual(detail["postgres"]["first_not_ready"], evidence.iso(START + 5))
+        self.assertEqual(len(evidence.unhealthy_reasons(health)), 3)
+
+    def test_only_restarts_inside_the_window_count(self):
+        before = START - 10    # la segunda lectura ya está dentro de la ventana
+        cases = (([raw("p1", ["2"] * 5, before), raw("p2", ["0"] * 5, before)], 0),
+                 ([raw("p1", ["2", "3", "3", "3", "3"], before), raw("p2", ["0"] * 5, before)], 1),
+                 ([raw("p1", ["5"] * 4), raw("p2", ["0"] * 4)], 0))
+        for series, expected in cases:
+            health, _ = self.health({"petclinic-bbb-.+": series})
+            self.assertEqual(health["preview"]["restarts"], expected)
+
     def test_logs_are_paginated_without_losses_or_duplicates(self):
         base = int(START * 1e9)
         # Varias líneas comparten la misma hora justo en el corte de página.
@@ -164,6 +222,70 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse((self.data / "ventanas.csv").exists())
         self.assertIn("pool_active_mean", self.rows("descartes.csv")[0]["problems"])
         self.assertTrue((self.data / "runs" / "train-r5-1" / "metrics.json").exists())
+
+    def test_unhealthy_window_is_not_used_for_training(self):
+        outage = {"statefulset_status": [raw(None, ["1", "0", "0", "1"])]}
+        result, metrics, _ = self.export(overrides=outage)
+        self.assertIs(metrics["health"]["postgres_shared_outage"], True)
+        self.assertIn("PostgreSQL no estuvo listo", result["problems"])
+        self.assertFalse((self.data / "ventanas.csv").exists())
+
+    def old_format(self, run_id="train-r5-1"):
+        """Convierte una exportación en una de la versión 1, con el pool en 0."""
+        run = self.data / "runs" / run_id
+        for name in ("metadata.json", "metrics.json"):
+            document = json.loads((run / name).read_text(encoding="utf-8"))
+            document.pop("evidence_version")
+            document.pop("run_problems", None)
+            for target in document.get("targets", {}).values():
+                target["features"]["pool_active_mean"] = 0.0
+            export_window.write_json(run / name, document)
+
+    def reexport(self, overrides=None):
+        return reexport.reexport(self.data, self.data.parent / f"{self.data.name}-v2",
+                                 "commit", FakePrometheus(overrides), FakeLoki())
+
+    def test_reexport_replaces_pool_without_touching_the_source(self):
+        self.export()
+        self.old_format()
+        self.addCleanup(lambda: __import__("shutil").rmtree(output, ignore_errors=True))
+        output = self.data.parent / f"{self.data.name}-v2"
+        before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+        report = self.reexport({"usage_seconds_sum": [{"metric": {}, "value": [0, "0.003"]}]})
+        self.assertEqual((report["recovered"], report["failed"]), (1, []))
+        self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+        with (output / "ventanas.csv").open(encoding="utf-8", newline="") as stream:
+            row, = csv.DictReader(stream)
+        self.assertEqual((row["pool_active_mean"], row["heap_mib"]), ("0.003", "0.5"))
+        metadata = json.loads((output / "runs/train-r5-1/metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual((metadata["evidence_version"], metadata["source_evidence_version"]), (2, 1))
+        with self.assertRaises(ValueError):
+            self.reexport()
+
+    def test_reexport_detects_expired_or_changed_data(self):
+        for overrides, text in (({"jvm_memory_used_bytes": []}, "heap_mib"),
+                                ({"process_cpu_usage": [{"metric": {}, "value": [0, "0.9"]}]},
+                                 "process_cpu_ratio")):
+            with self.subTest(text), tempfile.TemporaryDirectory() as folder:
+                self.data = Path(folder) / "data"
+                self.export()
+                self.old_format()
+                report = self.reexport(overrides)
+                self.assertEqual(report["recovered"], 0)
+                self.assertIn(text, report["failed"][0])
+
+    def test_reexport_keeps_discards_out_of_the_dataset(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.data = Path(folder) / "data"
+            self.export(problems=["el Job de k6 falló o superó sus umbrales"])
+            self.old_format()
+            report = self.reexport()
+            output = Path(folder) / "data-v2"
+            self.assertEqual((report["recovered"], report["failed"]), (1, []))
+            self.assertFalse((output / "ventanas.csv").exists())
+            self.assertIn("train-r5-1", (output / "descartes.csv").read_text(encoding="utf-8"))
+            metadata = json.loads((output / "runs/train-r5-1/metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(metadata["problems"], ["el Job de k6 falló o superó sus umbrales"])
 
     def test_truncated_or_missing_k6_uses_fallback_window(self):
         fallback = (START, START + WINDOW)

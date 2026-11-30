@@ -119,6 +119,7 @@ Estos scripts se ejecutan en la VM, desde la raíz del repo. Consultan Prometheu
 | `evidence.py` | Consultas de señales, series y logs. **La inferencia debe usar este mismo módulo** (`HttpSource` dentro del clúster) |
 | `collect_runs.py` | Recolecta ventanas sanas de `train` y `calibration` sin supervisión |
 | `export_window.py` | Exporta un despliegue real: un piloto o una corrida final |
+| `reexport.py` | Recalcula ventanas ya exportadas en una carpeta nueva, con las consultas actuales |
 
 Antes de recolectar, despliega una preview sana y **no la promuevas**:
 
@@ -154,3 +155,54 @@ incorrecta de pods se conservan ahí, pero van a `data/descartes.csv` y no al da
 `fault` solo aparece en `metadata.json`, para evaluar los resultados. **No debe llegar a las
 señales ni al veredicto.** Los logs se guardan completos, así que quien los analice debe excluir
 los mensajes que contengan `FAULT=`.
+
+### Salud de PostgreSQL y de los pods
+
+`metrics.json` incluye `health`, con el formato que leen los guardarraíles (`signals/`):
+
+```json
+{"postgres_shared_outage": false,
+ "active": {"pods_down": 0, "restarts": 0},
+ "preview": {"pods_down": 0, "restarts": 0}}
+```
+
+| Campo | Significado | Fuente (kube-state-metrics) |
+|---|---|---|
+| `postgres_shared_outage` | `true` si PostgreSQL no estuvo listo en al menos una lectura | `kube_statefulset_status_replicas_ready`, la misma que usa la alerta `PostgresDown` |
+| `pods_down` | Máximo de pods esperados (2) que faltaron **a la vez** | `kube_replicaset_status_ready_replicas` del ReplicaSet de cada hash |
+| `restarts` | Reinicios del contenedor `petclinic` **dentro de la ventana** | `kube_pod_container_status_restarts_total` |
+
+- Un problema observado siempre se informa. Para informar `false` o `0` se necesita al menos el 90 %
+  de las lecturas. **Si faltan datos, el campo se omite** y el guardarraíl queda en `insufficient`.
+- `health_detail` guarda las lecturas disponibles y esperadas, los reinicios por pod, la primera y
+  última lectura sin PostgreSQL y las consultas usadas.
+- `health` no asigna responsabilidades: eso lo decide el guardarraíl. En `train` y `calibration`,
+  una ventana con alguno de estos problemas se descarta. En la evaluación se conserva.
+- **Límites:** hay una lectura cada 15 s, así que una caída más corta puede no verse. Los reinicios
+  son un contador, por lo que suelen detectarse aunque sean breves. La lectura de PostgreSQL muestra
+  si el servidor estaba listo, no si cada pod podía conectarse ni si las consultas eran lentas.
+
+### Cálculo del pool (`evidence_version` 2)
+
+`pool_active_mean` es el promedio de conexiones ocupadas por pod:
+
+```text
+aumento de hikaricp_connections_usage_seconds_sum en la ventana / segundos de la ventana
+```
+
+La versión 1 promediaba `hikaricp_connections_active`, leído cada 15 s. Los usos duran unos
+milisegundos, por lo que el valor era casi siempre 0. El tiempo acumulado sí los incluye.
+El uso se suma **cuando se devuelve la conexión**. Si una sigue ocupada al final de la ventana, ese
+uso aún no aparece. Por eso también se guardan `pool_pending`, `pool_max` y `pool_timeouts_total`.
+
+**No mezcles versiones de evidencia** entre entrenamiento, calibración, pilotos y corridas finales.
+Para actualizar ventanas anteriores, usa el reexportador **antes de que venza la retención de 48 h y
+nunca durante una medición**:
+
+```bash
+python3 analyzer/reexport.py --source data --output data-v2
+```
+
+La carpeta original no cambia. El script falla si las otras 4 señales dan otro valor, si cambia la
+cantidad de logs o si una fila deja de ser válida. En ese caso, **no uses la carpeta nueva para
+entrenar**. Las corridas descartadas nunca vuelven al dataset.
