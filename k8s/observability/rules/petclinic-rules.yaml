@@ -50,28 +50,29 @@ spec:
               sum by (le, uri, version) (rate(http_server_requests_seconds_bucket{namespace="petclinic", uri!~"/oups|/actuator.*"}[2m])))
 
     # ------------------------------------------------------------------ umbrales de latencia
-    # Umbral = p95 sano × 1,5 por ruta. Los valores de abajo son PROVISIONALES hasta calibrar.
+    # Umbral = p95 sano × 1,5 por ruta. Calibrado con los pilotos sanos 01, 06-b y 09.
     - name: petclinic-umbrales
       interval: 30s
       rules:
         # BEGIN umbrales-latencia
+        # Calibrado 2026-12-01T12:39:29Z: p95 sano promedio × 1.5
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0052)
           labels: {uri: "/"}
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0080)
           labels: {uri: "/vets.html"}
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0163)
           labels: {uri: "/owners"}
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0076)
           labels: {uri: "/owners/find"}
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0106)
           labels: {uri: "/owners/{ownerId}"}
         - record: petclinic:slo_latency_p95_threshold_seconds
-          expr: vector(0.5)
+          expr: vector(0.0132)
           labels: {uri: "/owners/{ownerId}/pets/{petId}/visits/new"}
         # END umbrales-latencia
 

@@ -111,3 +111,103 @@ de despliegues también es opcional. Para puntuar una ventana, configura
 servicio. `POST /observation/deviation` recibe las cinco columnas numéricas
 como objeto JSON. Si todavía falta la referencia devuelve HTTP 503. Los dos
 endpoints devuelven observaciones y carecen de acciones sobre Argo Rollouts.
+
+## Recolección del dataset
+
+Estos scripts se ejecutan en la VM, desde la raíz del repo. Consultan Prometheus y Loki con
+`kubectl`, sin port-forward, y solo usan la biblioteca estándar de Python.
+
+| Archivo | Uso |
+|---|---|
+| `evidence.py` | Consultas de señales, series y logs. **La inferencia debe usar este mismo módulo** (`HttpSource` dentro del clúster) |
+| `collect_runs.py` | Recolecta ventanas sanas de `train` y `calibration` sin supervisión |
+| `export_window.py` | Exporta un despliegue real: un piloto o una corrida final |
+| `reexport.py` | Recalcula ventanas ya exportadas en una carpeta nueva, con las consultas actuales |
+
+Antes de recolectar, despliega una preview sana y **no la promuevas**:
+
+```bash
+python3 analyzer/collect_runs.py --dry-run        # revisa el clúster y muestra lo pendiente
+flock -n ~/cluster.lock python3 analyzer/collect_runs.py --total 50
+```
+
+- `--total 50` recolecta 30 ventanas de `train` y 20 de `calibration`; `--total 30`, 18 y 12.
+  Las cargas (3, 5 y 10 iteraciones/s) y las particiones se intercalan.
+- Antes de cada ventana se borran las visitas de k6 y se **reinician los pods de ambas versiones**.
+  Así las corridas no comparten el estado de la JVM, y active se mide igual que una preview:
+  recién iniciada y con el mismo calentamiento. Siguen compartiendo la VM y PostgreSQL.
+- El Job de k6 sale del AnalysisTemplate instalado en el clúster.
+- Si se corta, se vuelve a ejecutar el mismo comando y continúa con lo que falta. Se detiene
+  después de 3 corridas seguidas sin éxito.
+
+Después de cada piloto o corrida final, y de su `promote` o `abort`:
+
+```bash
+python3 analyzer/export_window.py --dataset data/pilotos.csv   # data/finales.csv para las finales
+```
+
+Para la caída de PostgreSQL y `/oups`, agrega `--fault postgres-down` o `--fault oups`. Para
+probar el exportador sin agregar filas, usa `--solo-evidencia` en lugar de `--dataset`. Cada
+corrida se exporta una sola vez. `reference_model.py` necesita un CSV que una `ventanas.csv` con
+los pilotos o con las corridas finales, **nunca con ambos**.
+
+Cada corrida se guarda en `data/runs/<run_id>/`: `metadata.json`, `metrics.json`, `logs.jsonl` y
+el archivo original de k6. Las ventanas con datos faltantes, huecos, poco tráfico o una cantidad
+incorrecta de pods se conservan ahí, pero van a `data/descartes.csv` y no al dataset.
+En la evaluación, que k6 envíe menos solicitudes de las previstas no descarta la ventana: si la
+app está lenta o caída, es un efecto de la falla. Queda registrado en `k6.low_traffic`.
+
+`fault` solo aparece en `metadata.json`, para evaluar los resultados. **No debe llegar a las
+señales ni al veredicto.** Los logs se guardan completos, así que quien los analice debe excluir
+los mensajes que contengan `FAULT=`.
+
+### Salud de PostgreSQL y de los pods
+
+`metrics.json` incluye `health`, con el formato que leen los guardarraíles (`signals/`):
+
+```json
+{"postgres_shared_outage": false,
+ "active": {"pods_down": 0, "restarts": 0},
+ "preview": {"pods_down": 0, "restarts": 0}}
+```
+
+| Campo | Significado | Fuente (kube-state-metrics) |
+|---|---|---|
+| `postgres_shared_outage` | `true` si PostgreSQL no estuvo listo en al menos una lectura | `kube_statefulset_status_replicas_ready`, la misma que usa la alerta `PostgresDown` |
+| `pods_down` | Máximo de pods esperados (2) que faltaron **a la vez** | `kube_replicaset_status_ready_replicas` del ReplicaSet de cada hash |
+| `restarts` | Reinicios del contenedor `petclinic` **dentro de la ventana** | `kube_pod_container_status_restarts_total` |
+
+- Un problema observado siempre se informa. Para informar `false` o `0` se necesita al menos el 90 %
+  de las lecturas. **Si faltan datos, el campo se omite** y el guardarraíl queda en `insufficient`.
+- `health_detail` guarda las lecturas disponibles y esperadas, los reinicios por pod, la primera y
+  última lectura sin PostgreSQL y las consultas usadas.
+- `health` no asigna responsabilidades: eso lo decide el guardarraíl. En `train` y `calibration`,
+  una ventana con alguno de estos problemas se descarta. En la evaluación se conserva.
+- **Límites:** hay una lectura cada 15 s, así que una caída más corta puede no verse. Los reinicios
+  son un contador, por lo que suelen detectarse aunque sean breves. La lectura de PostgreSQL muestra
+  si el servidor estaba listo, no si cada pod podía conectarse ni si las consultas eran lentas.
+
+### Cálculo del pool (`evidence_version` 2)
+
+`pool_active_mean` es el promedio de conexiones ocupadas por pod:
+
+```text
+aumento de hikaricp_connections_usage_seconds_sum en la ventana / segundos de la ventana
+```
+
+La versión 1 promediaba `hikaricp_connections_active`, leído cada 15 s. Los usos duran unos
+milisegundos, por lo que el valor era casi siempre 0. El tiempo acumulado sí los incluye.
+El uso se suma **cuando se devuelve la conexión**. Si una sigue ocupada al final de la ventana, ese
+uso aún no aparece. Por eso también se guardan `pool_pending`, `pool_max` y `pool_timeouts_total`.
+
+**No mezcles versiones de evidencia** entre entrenamiento, calibración, pilotos y corridas finales.
+Para actualizar ventanas anteriores, usa el reexportador **antes de que venza la retención de 48 h y
+nunca durante una medición**:
+
+```bash
+python3 analyzer/reexport.py --source data --output data-v2
+```
+
+La carpeta original no cambia. El script falla si las otras 4 señales dan otro valor, si cambia la
+cantidad de logs o si una fila deja de ser válida. En ese caso, **no uses la carpeta nueva para
+entrenar**. Las corridas descartadas nunca vuelven al dataset.

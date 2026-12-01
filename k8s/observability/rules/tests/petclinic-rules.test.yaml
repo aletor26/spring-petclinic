@@ -39,7 +39,7 @@ tests:
   - name: p95 por ruta sobre el umbral solo en la versión lenta
     interval: 1m
     input_series:
-      # v2: todas las respuestas de /vets.html entre 0,5 y 1 s (umbral provisional 0,5 s)
+      # v2: todas las respuestas de /vets.html entre 0,5 y 1 s (umbral calibrado: 8 ms)
       - series: 'http_server_requests_seconds_bucket{namespace="petclinic", version="v2", uri="/vets.html", le="0.1"}'
         values: '0+0x20'
       - series: 'http_server_requests_seconds_bucket{namespace="petclinic", version="v2", uri="/vets.html", le="0.5"}'
@@ -50,7 +50,9 @@ tests:
         values: '0+60x20'
       - series: 'http_server_requests_seconds_count{namespace="petclinic", version="v2", uri="/vets.html", status="200"}'
         values: '0+60x20'
-      # v1: todo por debajo de 0,1 s
+      # v1: todo por debajo de 1 ms, menos que cualquier umbral calibrado
+      - series: 'http_server_requests_seconds_bucket{namespace="petclinic", version="v1", uri="/vets.html", le="0.001"}'
+        values: '0+60x20'
       - series: 'http_server_requests_seconds_bucket{namespace="petclinic", version="v1", uri="/vets.html", le="0.1"}'
         values: '0+60x20'
       - series: 'http_server_requests_seconds_bucket{namespace="petclinic", version="v1", uri="/vets.html", le="0.5"}'

@@ -1,0 +1,18 @@
+{
+  "evidence_version": 2,
+  "parameters_file": "parametros-senales.json",
+  "parameters_sha256": "6c747debcb58b78956ca2452871e795739ae74d7d1529264a969cdf42ff12e8c",
+  "model_version": "if-v2-referencia-02",
+  "model_sha256": "2c08e1906193338a3e995d29f844cbe3a051f5a89ebbcc55c7e5f50ec436d205",
+  "scikit_learn_version": "1.9.1",
+  "reference_csv_sha256": "1c842b2697a6c69d0258375eb1bbe5940baf163e1b0b216cb29d1ef179af46f4",
+  "model_threshold": 0.56008875180758,
+  "isolation_mode": "observation",
+  "decision_threshold": 75,
+  "score_weights": {
+    "latency": 33.333333333333336,
+    "memory": 33.333333333333336,
+    "logs": 33.333333333333336,
+    "isolation_forest": 0
+  }
+}
