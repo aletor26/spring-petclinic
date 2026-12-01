@@ -165,7 +165,9 @@ def export_run(metadata, k6_name, row_target, dataset, data=DATA, fallback=None,
     if k6_name:
         digest = copy(k6_name, partial / k6_name)
         try:
-            start, end, k6, found = k6_window(partial / k6_name, window, rate)
+            start, end, k6, found = k6_window(
+                partial / k6_name, window, rate,
+                require_traffic=metadata["split"] != "evaluation")
             span = (start, end)
             problems += found
         except (EOFError, OSError, ValueError, gzip.BadGzipFile) as exc:

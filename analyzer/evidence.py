@@ -335,8 +335,12 @@ def collect_logs(loki, hashes, start, end):
     return logs
 
 
-def k6_window(path, window, rate):
-    """(inicio, fin, resumen, problemas) de la ventana medida, según el archivo de k6."""
+def k6_window(path, window, rate, require_traffic=True):
+    """(inicio, fin, resumen, problemas) de la ventana medida, según el archivo de k6.
+
+    En la evaluación, una app lenta o caída hace que k6 envíe menos solicitudes. Es un efecto
+    de la falla: con require_traffic=False queda en el resumen y no invalida la ventana.
+    """
     first = last = None
     counts = {"active": 0, "preview": 0}
     versions = {}
@@ -348,15 +352,18 @@ def k6_window(path, window, rate):
         versions.setdefault(sample["target"], set()).add(sample["version"])
     if first is None:
         raise ValueError("el archivo de k6 no tiene solicitudes")
-    problems = []
+    problems, low_traffic = [], []
     if last - first < MIN_K6_COVERAGE * window:
         problems.append(f"k6 duró {last - first:.0f} s de {window} s")
     for target, count in counts.items():
         if count < MIN_K6_COVERAGE * rate * window:
-            problems.append(f"k6 hizo {count} solicitudes a {target}; "
-                            f"se esperaban al menos {rate * window:.0f}")
+            low_traffic.append(f"k6 hizo {count} solicitudes a {target} de "
+                               f"{rate * window:.0f} previstas")
         if len(versions.get(target, ())) != 1:
             problems.append(f"se esperaba una sola versión en {target}")
     summary = {"requests": counts, "last_request": iso(last),
-               "versions": {target: sorted(found) for target, found in versions.items()}}
+               "versions": {target: sorted(found) for target, found in versions.items()},
+               "low_traffic": low_traffic}
+    if require_traffic or not all(counts.values()):
+        problems += low_traffic
     return first, first + window, summary, problems

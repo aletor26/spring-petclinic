@@ -141,7 +141,7 @@ class Thresholds(unittest.TestCase):
         current["/owners/new"] = 0.2  # ruta agregada solo en el YAML
         merged = lb.merge_thresholds({"/vets.html": 0.03}, current)
         self.assertEqual(merged["/vets.html"], 0.03)       # calibrada
-        self.assertEqual(merged["/owners"], 0.5)           # sin datos: conserva el actual
+        self.assertEqual(merged["/owners"], current["/owners"])  # sin datos: conserva el actual
         self.assertEqual(merged["/owners/new"], 0.2)       # no se borra
         self.assertEqual(list(merged)[-1], "/owners/new")  # va después de SLO_URIS
 

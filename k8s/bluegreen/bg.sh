@@ -110,7 +110,10 @@ clean_visits() {  # todas las corridas empiezan con los mismos datos; solo borra
 # Los argumentos del análisis se reemplazan completos, sin índices. Así también
 # funciona en un clúster creado antes de agregar rate y warmup.
 set_version() {  # set_version <version> <image-ref> <window> <fault> <rate> <warmup>
+  # Sin progressDeadlineSeconds, Argo usa 600 s y puede cortar el análisis (2m + 10m).
+  # "add" también reemplaza el valor si ya existe. Coincide con 40-rollout.yaml.
   k patch rollout petclinic --type json -p "[
+    {\"op\":\"add\",\"path\":\"/spec/progressDeadlineSeconds\",\"value\":1800},
     {\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/image\",\"value\":\"$2\"},
     {\"op\":\"replace\",\"path\":\"/spec/template/metadata/labels/version\",\"value\":\"$1\"},
     {\"op\":\"replace\",\"path\":\"/spec/template/metadata/annotations/petclinic~1commit\",\"value\":\"$(commit_id)\"},
@@ -125,6 +128,17 @@ set_version() {  # set_version <version> <image-ref> <window> <fault> <rate> <wa
       {\"name\":\"warmup\",\"value\":\"$6\"},
       {\"name\":\"stable-hash\",\"valueFrom\":{\"podTemplateHashValue\":\"Stable\"}},
       {\"name\":\"preview-hash\",\"valueFrom\":{\"podTemplateHashValue\":\"Latest\"}}]}]" >/dev/null
+}
+
+wait_observed() {  # espera a que Argo procese el cambio: antes, .status.phase es de la versión anterior
+  local i generation observed
+  for i in $(seq 1 60); do
+    generation=$(k get rollout petclinic -o jsonpath='{.metadata.generation}')
+    observed=$(k get rollout petclinic -o jsonpath='{.status.observedGeneration}')
+    [ "$generation" != "$observed" ] || return 0
+    sleep 1
+  done
+  fail "Argo no procesó el cambio a tiempo. Revisa: ./bg.sh status"
 }
 
 # ---------- comandos ----------
@@ -196,6 +210,7 @@ cmd_deploy() {
   log "Desplegando $v en PREVIEW (los usuarios siguen en la versión actual)"
   set_version "$v" "$IMAGE_REF" "$window" "$fault" "$rate" "$warmup"
   log "FAULT=${fault:-none}; carga=$rate/s por versión; calentamiento=$warmup; ventana medida=$window"
+  wait_observed
   sleep 5
   local i phase
   for i in $(seq 1 480); do   # hasta 40 min
