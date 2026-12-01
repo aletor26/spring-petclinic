@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from latency_analysis import latency_analysis
 from reference_model import load_model, score_window
 from integration_api import History, install_routes
+from decision_config import DEFAULT_MANIFEST, load_configuration
 
 
 class Window(BaseModel):
@@ -24,12 +25,24 @@ class Window(BaseModel):
 
 def create_app(k6_path=None, deployments_path=None, model_path=None, *,
                history_path="records/analyses.sqlite3", runs_root="data/runs",
-               mode="signals", isolation_mode="observation", model_version="pendiente"):
+               mode="signals", isolation_mode=None, model_version="pendiente",
+               decision_manifest_path=DEFAULT_MANIFEST, parameters_path=None, analyzer_commit="unrecorded"):
     @asynccontextmanager
     async def lifespan(app):
         app.state.history = History(history_path)
+        app.state.configuration_error = None
+        app.state.configuration = None
+        app.state.configuration_paths = None
+        try:
+            app.state.configuration, app.state.configuration_paths = load_configuration(
+                manifest_path=decision_manifest_path if mode == "signals" else None,
+                parameters_path=parameters_path, model_path=model_path,
+                model_version=model_version, isolation_mode=isolation_mode)
+        except Exception as exc:
+            app.state.configuration_error = str(exc)
+            logging.getLogger(__name__).exception("Configuración del analizador no disponible")
         app.state.reference = None
-        if model_path:
+        if model_path and app.state.configuration_error is None:
             try:
                 app.state.reference = load_model(Path(model_path))
             except Exception:
@@ -38,7 +51,7 @@ def create_app(k6_path=None, deployments_path=None, model_path=None, *,
 
     app = FastAPI(title="PetClinic AIOps", lifespan=lifespan)
     install_routes(app, runs_root=runs_root, mode=mode,
-                   isolation_mode=isolation_mode, model_path=model_path, model_version=model_version)
+                   model_path=model_path, model_version=model_version, analyzer_commit=analyzer_commit)
 
     @app.get("/observation/latency")
     def latency(min_samples: int = Query(2, ge=2), block_seconds: int | None = Query(None, ge=1)):
@@ -64,5 +77,8 @@ app = create_app(os.getenv("PETCLINIC_K6_FILE"), os.getenv("PETCLINIC_DEPLOYMENT
                  history_path=os.getenv("PETCLINIC_HISTORY", "records/analyses.sqlite3"),
                  runs_root=os.getenv("PETCLINIC_RUNS_ROOT", "data/runs"),
                  mode=os.getenv("PETCLINIC_ANALYZER_MODE", "signals"),
-                 isolation_mode=os.getenv("PETCLINIC_ISOLATION_MODE", "observation"),
-                 model_version=os.getenv("PETCLINIC_MODEL_VERSION", "pendiente"))
+                 isolation_mode=os.getenv("PETCLINIC_ISOLATION_MODE"),
+                 model_version=os.getenv("PETCLINIC_MODEL_VERSION", "pendiente"),
+                 decision_manifest_path=os.getenv("PETCLINIC_DECISION_MANIFEST", str(DEFAULT_MANIFEST)),
+                 parameters_path=os.getenv("PETCLINIC_PARAMETERS"),
+                 analyzer_commit=os.getenv("PETCLINIC_ANALYZER_COMMIT", "unrecorded"))

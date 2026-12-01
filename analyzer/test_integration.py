@@ -67,7 +67,7 @@ class IntegrationTest(unittest.TestCase):
 
     def app(self, mode="mock", **options):
         return create_app(history_path=self.root / "history.sqlite3", runs_root=self.root / "runs",
-                          mode=mode, **options)
+                          mode=mode, decision_manifest_path=None, **options)
 
     def test_persist_restart_idempotency_and_get_never_recalculates(self):
         with TestClient(self.app()) as client:
@@ -91,7 +91,7 @@ class IntegrationTest(unittest.TestCase):
                 response = client.get("/verdict", params={"run_id": payload["run_id"]})
                 self.assertEqual(response.json()["verdict"], scenario)
                 self.assertEqual(response.status_code, 503 if scenario == "no_disponible" else 200)
-            self.assertNotIn('version="bbb"', client.get("/metrics").text)
+            self.assertNotIn('aiops_analyzer_score{', client.get("/metrics").text)
             self.assertIn('synthetic="true"} 0', client.get("/metrics").text)
 
     def test_no_stale_pair_or_changed_identity(self):
@@ -164,7 +164,7 @@ class IntegrationTest(unittest.TestCase):
             with self.subTest(metadata=metadata):
                 (directory / "metadata.json").write_text(json.dumps(metadata))
                 app = create_app(history_path=self.root / ("invalid-" + str(isinstance(metadata, dict)) + ".sqlite3"),
-                                 runs_root=self.root / "runs", mode="signals")
+                                 runs_root=self.root / "runs", mode="signals", decision_manifest_path=None)
                 payload = {k: v for k, v in self.payload.items() if k != "mock_scenario"}
                 with TestClient(app) as client, self.assertLogs("integration_api", level="ERROR"):
                     response = client.post("/analyses", json=payload)

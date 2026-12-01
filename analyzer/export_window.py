@@ -238,6 +238,7 @@ def main():
     parser.add_argument("--analysis-run", help="por defecto, el del último deploy")
     parser.add_argument("--fault", choices=sorted(FAULTS),
                         help="solo para postgres-down y oups, que bg.sh no registra")
+    parser.add_argument("--analyzer-url", help="API opcional con acceso a la misma carpeta de exportaciones")
     output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument("--dataset", type=Path, help="p. ej. data/pilotos.csv o data/finales.csv")
     output.add_argument("--solo-evidencia", action="store_true",
@@ -284,6 +285,15 @@ def main():
     print(f"  logs WARN/ERROR: {len(logs)}")
     print("Ventana válida" if result["valid_window"]
           else "Ventana NO válida: " + " | ".join(result["problems"]))
+    if args.analyzer_url:
+        # Después del renombrado definitivo y también para análisis/k6 fallidos.
+        # Este aviso no cambia el resultado original ni borra la exportación.
+        from submit_export import submit
+        try:
+            observation = submit(DATA / "runs" / result["run_id"] / "metadata.json", args.analyzer_url)
+            print("Veredicto AIOps (observación): " + observation["verdict"])
+        except Exception as exc:
+            print(f"Aviso: la evidencia quedó guardada, pero la notificación AIOps falló: {exc}", file=sys.stderr)
     return 0
 
 

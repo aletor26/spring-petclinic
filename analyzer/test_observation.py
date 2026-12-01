@@ -56,7 +56,7 @@ class ObservationTest(unittest.TestCase):
         self.assertEqual(ref["reference_runs"]["train"], ["a", "b"])
         path = self.root / "model.joblib"
         save_model(ref, path)
-        with TestClient(create_app(self.run_file(), model_path=path)) as client:
+        with TestClient(create_app(self.run_file(), model_path=path, decision_manifest_path=None)) as client:
             data = client.get("/observation/latency").json()
             self.assertEqual(data["operations"][0]["comparison"]["status"], "exploratory")
             response = client.post("/observation/deviation", json={k: rows[-1][k] for k in FEATURES})

@@ -54,4 +54,5 @@ def evaluate(signals, *, isolation_mode="observation", threshold=75):
     else:
         verdict = "dudoso"
     return dict(score=score, verdict=verdict, reasons=reasons,
-                isolation_mode=isolation_mode, weights=weights, threshold=threshold)
+                isolation_mode=isolation_mode, weights={**weights, "isolation_forest": weights.get("isolation_forest", 0.)},
+                threshold=threshold)

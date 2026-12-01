@@ -1,5 +1,5 @@
-# Ejemplo independiente: NO se conecta automáticamente al Rollout actual.
-# Iniciar después del POST /analyses, con el run_id exacto de la evidencia.
+# Análisis de observación DESPUÉS de exportar, con identidad y configuración exactas.
+# No participa en el prePromotionAnalysis de la corrida que produjo la evidencia.
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -10,15 +10,18 @@ spec:
     - name: run-id
     - name: stable-hash
     - name: preview-hash
+    - name: configuration-sha256
   dryRun:
     - metricName: aiops-verdict
   metrics:
     - name: aiops-verdict
       count: 1
       failureLimit: 0
+      interval: 5s
+      consecutiveErrorLimit: 1
       successCondition: result == "aprobado"
       failureCondition: result == "rechazado"
       provider:
         web:
-          url: "http://aiops-analyzer.petclinic.svc/verdict?run_id={{args.run-id}}&stable={{args.stable-hash}}&preview={{args.preview-hash}}"
+          url: "http://aiops-analyzer.petclinic.svc/verdict?run_id={{args.run-id}}&stable={{args.stable-hash}}&preview={{args.preview-hash}}&configuration_sha256={{args.configuration-sha256}}"
           jsonPath: "{$.verdict}"
