@@ -7,6 +7,12 @@ from drain3.template_miner_config import TemplateMinerConfig
 from .result import Insufficient, result, signal
 
 
+def expected_crash(event):
+    stack = event.get("error.stack_trace")
+    return (event.get("error.message") == "Expected: controller used to showcase what happens when an exception is thrown"
+            and isinstance(stack, str) and "CrashController.triggerException(" in stack)
+
+
 @signal("logs")
 def logs(entries, hashes, requests, complete, *, min_events=2, rate_ratio=2.0):
     if type(min_events) is not int or min_events < 1 or not 1 < rate_ratio < float("inf"):
@@ -33,6 +39,8 @@ def logs(entries, hashes, requests, complete, *, min_events=2, rate_ratio=2.0):
         if level not in ("WARN", "ERROR") or "FAULT=" in message:
             continue
         if re.search(r"/oups(?=$|[\s?#\"',;:)])", message) or event.get("route") == "/oups":
+            continue
+        if expected_crash(event):
             continue
         cluster = miner.add_log_message(message)["cluster_id"]
         counts[targets[revision]][cluster, level] += 1

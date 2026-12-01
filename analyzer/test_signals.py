@@ -90,6 +90,13 @@ class SignalsTest(unittest.TestCase):
         self.write_k6([50] * 40, slots=range(0, 80, 2))
         self.assertFalse(latency(self.k6)["regression"])
 
+    def test_latency_minimum_by_method_and_route(self):
+        self.write_k6([30] * 60)
+        self.assertFalse(latency(self.k6, min_ms=40)["regression"])
+        self.assertTrue(latency(self.k6, min_ms=40, min_ms_by_operation={"GET /vets.html": 25})["regression"])
+        self.assertFalse(latency(self.k6, min_ms=40, min_ms_by_operation={"POST /vets.html": 25})["regression"])
+        self.assertEqual(latency(self.k6, min_ms_by_operation={"GET /vets.html": 0})["status"], "error")
+
     def test_memory_growth_and_gaps(self):
         self.assertFalse(memory(heap())["regression"])
         self.assertTrue(memory(heap(3))["regression"])

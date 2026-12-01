@@ -2,7 +2,7 @@
 
 from statistics import median
 from latency_analysis import latency_analysis
-from .result import Insufficient, result, signal
+from .result import Insufficient, number, result, signal
 
 
 def holm(p_values):
@@ -15,9 +15,15 @@ def holm(p_values):
 
 
 @signal("latency")
-def latency(path, *, min_ms=20.0, persistence=3):
-    if not 0 < min_ms < float("inf") or type(persistence) is not int or persistence < 1:
+def latency(path, *, min_ms=20.0, persistence=3, min_ms_by_operation=None):
+    if not number(min_ms, "min_ms") or type(persistence) is not int or persistence < 1:
         raise ValueError("Parámetros de latencia inválidos")
+    overrides = {} if min_ms_by_operation is None else min_ms_by_operation
+    if not isinstance(overrides, dict):
+        raise ValueError("min_ms_by_operation debe ser un objeto con claves 'MÉTODO ruta'")
+    for operation, threshold in overrides.items():
+        if not isinstance(operation, str) or " " not in operation or not number(threshold, operation):
+            raise ValueError("Operación o mínimo de latencia inválido")
     try:
         report = latency_analysis(path, min_samples=30, block_seconds=10, include_blocks=True)
     except ValueError as exc:
@@ -29,15 +35,16 @@ def latency(path, *, min_ms=20.0, persistence=3):
     reasons = []
     for op, p in zip(eligible, corrected):
         blocks = op["blocks"]
+        minimum = overrides.get(f"{op['method']} {op['route']}", min_ms)
         baseline = median(active for _, active, _ in blocks)
         delta = op["comparison"]["delta_median_ms"]
-        if p >= .05 or delta < max(min_ms, .2 * baseline):
+        if p >= .05 or delta < max(minimum, .2 * baseline):
             continue
         previous, streak = None, 0
         for slot, active, preview in blocks:
             if previous is None or slot != previous + 1:
                 streak = 0
-            streak = streak + 1 if preview - active >= max(min_ms, .2 * active) else 0
+            streak = streak + 1 if preview - active >= max(minimum, .2 * active) else 0
             if streak >= persistence:
                 reasons.append(f"{op['method']} {op['route']}: +{delta:.1f} ms, p-Holm={p:.4g}")
                 break

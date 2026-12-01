@@ -55,3 +55,15 @@ class ExportReaderTest(unittest.TestCase):
         self.assertFalse(self.read()["logs"]["regression"])
         write("GET /visits 503")
         self.assertTrue(self.read()["logs"]["regression"])
+
+    def test_oups_signature_preserves_other_http_errors(self):
+        expected = "Expected: controller used to showcase what happens when an exception is thrown"
+        frame = "at org.springframework.samples.petclinic.system.CrashController.triggerException(CrashController.java:31)"
+        for reason, stack, regression in ((expected, frame, False), ("SQL timeout", frame, True),
+                                          (expected, "at VisitController.save(VisitController.java:42)", True)):
+            with self.subTest(reason=reason, stack=stack):
+                ecs = {"message": "Servlet.service() threw exception", "error.type": "java.lang.RuntimeException",
+                       "error.message": reason, "error.stack_trace": stack}
+                row = {"target": "preview", "hash": "bbb", "level": "ERROR", "line": json.dumps(ecs)}
+                (self.folder / "logs.jsonl").write_text((json.dumps(row) + "\n") * 3)
+                self.assertEqual(self.read()["logs"]["regression"], regression)

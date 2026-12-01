@@ -70,10 +70,13 @@ def log_entries(rows, revisions):
             item = json.loads(raw)
         except json.JSONDecodeError:
             item = raw
+        event = {"hash": row["hash"], "level": row["level"]}
         if isinstance(item, dict):
             message = item.get("message")
             route = item.get("url.path")
+            event["error.message"] = item.get("error.message")
+            event["error.stack_trace"] = item.get("error.stack_trace")
         else:
             message = item if isinstance(item, str) else raw
             route = None
-        yield {"hash": row["hash"], "level": row["level"], "message": message, "route": route}
+        yield {**event, "message": message, "route": route}
