@@ -73,9 +73,12 @@ def log_entries(rows, revisions):
         event = {"hash": row["hash"], "level": row["level"]}
         if isinstance(item, dict):
             message = item.get("message")
-            route = item.get("url.path")
-            event["error.message"] = item.get("error.message")
-            event["error.stack_trace"] = item.get("error.stack_trace")
+            url = item.get("url")
+            route = item.get("url.path", url.get("path") if isinstance(url, dict) else None)
+            error = item.get("error")
+            for field in ("message", "stack_trace"):
+                key = f"error.{field}"
+                event[key] = item.get(key, error.get(field) if isinstance(error, dict) else None)
         else:
             message = item if isinstance(item, str) else raw
             route = None

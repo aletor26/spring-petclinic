@@ -67,3 +67,8 @@ class ExportReaderTest(unittest.TestCase):
                 row = {"target": "preview", "hash": "bbb", "level": "ERROR", "line": json.dumps(ecs)}
                 (self.folder / "logs.jsonl").write_text((json.dumps(row) + "\n") * 3)
                 self.assertEqual(self.read()["logs"]["regression"], regression)
+                ecs["error"] = {"type": ecs.pop("error.type"), "message": ecs.pop("error.message"),
+                                "stack_trace": ecs.pop("error.stack_trace")}
+                row["line"] = json.dumps(ecs)
+                (self.folder / "logs.jsonl").write_text((json.dumps(row) + "\n") * 3)
+                self.assertEqual(self.read()["logs"]["regression"], regression)

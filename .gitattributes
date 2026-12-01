@@ -2,6 +2,7 @@
 *.cmd           text eol=crlf
 *.java          text eol=lf
 *.sh            text eol=lf
+/analyzer/config/*.json text eol=lf
 
 /gradlew        text eol=lf
 *.bat           text eol=crlf
