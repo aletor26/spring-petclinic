@@ -1,0 +1,275 @@
+{
+  "tested_code_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c",
+  "pull_request": "https://github.com/aletor26/spring-petclinic/pull/17",
+  "unit_tests": {
+    "passed": 75,
+    "local_python": "3.14.7",
+    "container_python": "3.12.16"
+  },
+  "maven_validate": "success",
+  "kubernetes": "v1.34.11 (kind local c-validation)",
+  "argo_rollouts": "v1.10.0",
+  "configuration": {
+    "parameters": {
+      "latency": {
+        "min_ms": 20.0,
+        "persistence": 3,
+        "min_ms_by_operation": {
+          "GET /": 1.0,
+          "GET /owners/1": 3.0,
+          "GET /owners/find": 1.0,
+          "GET /owners?lastName=": 3.0,
+          "GET /owners?lastName=Davis": 3.0,
+          "GET /vets.html": 2.0,
+          "GET POST /owners/{id}/pets/{id}/visits/new": 2.0,
+          "POST POST /owners/{id}/pets/{id}/visits/new": 3.0
+        }
+      },
+      "memory": {
+        "min_growth": 1.0
+      },
+      "logs": {
+        "min_events": 2,
+        "rate_ratio": 2.0
+      }
+    },
+    "parameters_sha256": "6c747debcb58b78956ca2452871e795739ae74d7d1529264a969cdf42ff12e8c",
+    "model_version": "if-v2-referencia-02",
+    "model_sha256": "2c08e1906193338a3e995d29f844cbe3a051f5a89ebbcc55c7e5f50ec436d205",
+    "model_threshold": 0.56008875180758,
+    "isolation_mode": "observation",
+    "weights": {
+      "latency": 33.333333333333336,
+      "memory": 33.333333333333336,
+      "logs": 33.333333333333336,
+      "isolation_forest": 0.0
+    },
+    "decision_threshold": 75,
+    "manifest_sha256": "5f990c0e9b79143620960d1f02fbadf955f83eecc11b07007d18e697f4f9790d",
+    "evidence_version": 2,
+    "runtime_versions": {
+      "scikit-learn": "1.9.1",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "joblib": "1.6.0"
+    },
+    "configuration_sha256": "dc679d45343213017243a856968ef48b4dab450f14943d28e6368d122b290b37"
+  },
+  "pilots": [
+    {
+      "pilot": "piloto-08-b",
+      "POST": 201,
+      "GET": 200,
+      "expected": "dudoso_sin_evidencia",
+      "passed": true,
+      "run_id": "petclinic-54d87fd58d-18-pre",
+      "verdict": "dudoso_sin_evidencia",
+      "score": null,
+      "evaluation": {
+        "problem_type": "postgres_shared_outage",
+        "detection": true,
+        "evaluable": true,
+        "would_block_promotion": true
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-02",
+      "POST": 201,
+      "GET": 200,
+      "expected": "rechazado",
+      "passed": true,
+      "run_id": "petclinic-55849c4fd4-8-pre",
+      "verdict": "rechazado",
+      "score": 66.6667,
+      "evaluation": {
+        "problem_type": null,
+        "detection": true,
+        "evaluable": true,
+        "would_block_promotion": true
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-04-b",
+      "POST": 201,
+      "GET": 200,
+      "expected": "aprobado",
+      "passed": true,
+      "run_id": "petclinic-5854cf496b-16-pre",
+      "verdict": "aprobado",
+      "score": 100.0,
+      "evaluation": {
+        "problem_type": null,
+        "detection": false,
+        "evaluable": true,
+        "would_block_promotion": false
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-03",
+      "POST": 201,
+      "GET": 200,
+      "expected": "rechazado",
+      "passed": true,
+      "run_id": "petclinic-6bdc6c54b6-9-pre",
+      "verdict": "rechazado",
+      "score": 66.6667,
+      "evaluation": {
+        "problem_type": null,
+        "detection": true,
+        "evaluable": true,
+        "would_block_promotion": true
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-05",
+      "POST": 201,
+      "GET": 200,
+      "expected": "rechazado",
+      "passed": true,
+      "run_id": "petclinic-6c5fdf694f-11-pre",
+      "verdict": "rechazado",
+      "score": 100.0,
+      "evaluation": {
+        "problem_type": null,
+        "detection": true,
+        "evaluable": true,
+        "would_block_promotion": true
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-07",
+      "POST": 201,
+      "GET": 200,
+      "expected": "rechazado",
+      "passed": true,
+      "run_id": "petclinic-75b7cb4b4-13-pre",
+      "verdict": "rechazado",
+      "score": 66.6667,
+      "evaluation": {
+        "problem_type": null,
+        "detection": true,
+        "evaluable": true,
+        "would_block_promotion": true
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-06-b",
+      "POST": 201,
+      "GET": 200,
+      "expected": "aprobado",
+      "passed": true,
+      "run_id": "petclinic-7c6fdc987b-17-pre",
+      "verdict": "aprobado",
+      "score": 100.0,
+      "evaluation": {
+        "problem_type": null,
+        "detection": false,
+        "evaluable": true,
+        "would_block_promotion": false
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-09",
+      "POST": 201,
+      "GET": 200,
+      "expected": "aprobado",
+      "passed": true,
+      "run_id": "petclinic-84c5b98847-15-pre",
+      "verdict": "aprobado",
+      "score": 100.0,
+      "evaluation": {
+        "problem_type": null,
+        "detection": false,
+        "evaluable": true,
+        "would_block_promotion": false
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    },
+    {
+      "pilot": "piloto-01",
+      "POST": 201,
+      "GET": 200,
+      "expected": "aprobado",
+      "passed": true,
+      "run_id": "petclinic-97784858c-7-pre",
+      "verdict": "aprobado",
+      "score": 100.0,
+      "evaluation": {
+        "problem_type": null,
+        "detection": false,
+        "evaluable": true,
+        "would_block_promotion": false
+      },
+      "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c"
+    }
+  ],
+  "argo_synthetic": [
+    {
+      "case": "aprobado",
+      "phase": "Successful",
+      "metric_phase": "Successful"
+    },
+    {
+      "case": "dudoso",
+      "phase": "Successful",
+      "metric_phase": "Inconclusive"
+    },
+    {
+      "case": "dudoso_sin_evidencia",
+      "phase": "Successful",
+      "metric_phase": "Inconclusive"
+    },
+    {
+      "case": "no_disponible",
+      "phase": "Successful",
+      "metric_phase": "Error"
+    },
+    {
+      "case": "rechazado",
+      "phase": "Successful",
+      "metric_phase": "Failed"
+    }
+  ],
+  "argo_pilots": [
+    {
+      "pilot": "piloto-02",
+      "analysis_run": "aiops-observe-7rt7d",
+      "phase": "Successful",
+      "metric_phase": "Failed"
+    },
+    {
+      "pilot": "piloto-04-b",
+      "analysis_run": "aiops-observe-mbtrp",
+      "phase": "Successful",
+      "metric_phase": "Successful"
+    },
+    {
+      "pilot": "piloto-08-b",
+      "analysis_run": "aiops-observe-nhdzr",
+      "phase": "Successful",
+      "metric_phase": "Inconclusive"
+    }
+  ],
+  "persistence": {
+    "persistent_after_restart": true,
+    "history_count": 9,
+    "run_id": "petclinic-55849c4fd4-8-pre",
+    "created_at_unchanged": "2026-12-01T21:05:47.781941+00:00",
+    "analyzer_commit": "e07c82a760cafc33095140ad3d413ff3aaa2808c",
+    "configuration_sha256": "dc679d45343213017243a856968ef48b4dab450f14943d28e6368d122b290b37"
+  },
+  "shared_vm": {
+    "deployed": false,
+    "reason": "Pendiente acceso SSH desde una red autorizada"
+  },
+  "github_actions": "Desactivado para el repositorio; validación ejecutada localmente",
+  "final_results_opened": false,
+  "main_merged": false
+}
