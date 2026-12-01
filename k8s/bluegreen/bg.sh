@@ -127,6 +127,17 @@ set_version() {  # set_version <version> <image-ref> <window> <fault> <rate> <wa
       {\"name\":\"preview-hash\",\"valueFrom\":{\"podTemplateHashValue\":\"Latest\"}}]}]" >/dev/null
 }
 
+wait_observed() {  # espera a que Argo procese el cambio: antes, .status.phase es de la versión anterior
+  local i generation observed
+  for i in $(seq 1 60); do
+    generation=$(k get rollout petclinic -o jsonpath='{.metadata.generation}')
+    observed=$(k get rollout petclinic -o jsonpath='{.status.observedGeneration}')
+    [ "$generation" != "$observed" ] || return 0
+    sleep 1
+  done
+  fail "Argo no procesó el cambio a tiempo. Revisa: ./bg.sh status"
+}
+
 # ---------- comandos ----------
 cmd_up() {
   local v="${1:-$(default_version)}"
@@ -196,6 +207,7 @@ cmd_deploy() {
   log "Desplegando $v en PREVIEW (los usuarios siguen en la versión actual)"
   set_version "$v" "$IMAGE_REF" "$window" "$fault" "$rate" "$warmup"
   log "FAULT=${fault:-none}; carga=$rate/s por versión; calentamiento=$warmup; ventana medida=$window"
+  wait_observed
   sleep 5
   local i phase
   for i in $(seq 1 480); do   # hasta 40 min
