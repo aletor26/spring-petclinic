@@ -155,9 +155,14 @@ result="$(jq -r .result <<<"$record")"
 analysis="$(jq -r .analysis_run <<<"$record")"
 [ -n "$analysis" ] && [ "${previous_analysis##*/}" != "$analysis" ] \
   || fail "el registro no corresponde al análisis de $version: no uses esta corrida"
-case "$result" in
-  analysis-ok|analysis-failed) ;;
-  *) fail "el análisis no terminó: $result" ;;
+# bg.sh solo mira el Rollout, que puede quedar Degraded con el análisis sin terminar.
+# Repetir la corrida depende de si el análisis terminó, nunca de si detectó la falla.
+analysis_phase="$(jq -r .analysis_phase <<<"$record")"
+case "$result/$analysis_phase" in
+  analysis-ok/Successful|analysis-failed/Failed) ;;
+  *)
+    [ -z "$mode" ] || bash "$HERE/bg.sh" abort || log "REVISAR: no se pudo descartar PREVIEW"
+    fail "el análisis no terminó ($result, $analysis_phase): no uses esta corrida" ;;
 esac
 
 if [ "$scenario" = postgres-down ]; then

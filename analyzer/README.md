@@ -151,6 +151,8 @@ los pilotos o con las corridas finales, **nunca con ambos**.
 Cada corrida se guarda en `data/runs/<run_id>/`: `metadata.json`, `metrics.json`, `logs.jsonl` y
 el archivo original de k6. Las ventanas con datos faltantes, huecos, poco tráfico o una cantidad
 incorrecta de pods se conservan ahí, pero van a `data/descartes.csv` y no al dataset.
+En la evaluación, que k6 envíe menos solicitudes de las previstas no descarta la ventana: si la
+app está lenta o caída, es un efecto de la falla. Queda registrado en `k6.low_traffic`.
 
 `fault` solo aparece en `metadata.json`, para evaluar los resultados. **No debe llegar a las
 señales ni al veredicto.** Los logs se guardan completos, así que quien los analice debe excluir

@@ -110,7 +110,10 @@ clean_visits() {  # todas las corridas empiezan con los mismos datos; solo borra
 # Los argumentos del análisis se reemplazan completos, sin índices. Así también
 # funciona en un clúster creado antes de agregar rate y warmup.
 set_version() {  # set_version <version> <image-ref> <window> <fault> <rate> <warmup>
+  # Sin progressDeadlineSeconds, Argo usa 600 s y puede cortar el análisis (2m + 10m).
+  # "add" también reemplaza el valor si ya existe. Coincide con 40-rollout.yaml.
   k patch rollout petclinic --type json -p "[
+    {\"op\":\"add\",\"path\":\"/spec/progressDeadlineSeconds\",\"value\":1800},
     {\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/image\",\"value\":\"$2\"},
     {\"op\":\"replace\",\"path\":\"/spec/template/metadata/labels/version\",\"value\":\"$1\"},
     {\"op\":\"replace\",\"path\":\"/spec/template/metadata/annotations/petclinic~1commit\",\"value\":\"$(commit_id)\"},

@@ -9,6 +9,7 @@ metadata:
 spec:
   replicas: 2                  # dos réplicas por versión (R1)
   revisionHistoryLimit: 3
+  progressDeadlineSeconds: 1800   # el análisis dura 12 min; el valor por defecto (600 s) lo cortaba
   selector:
     matchLabels:
       app: petclinic

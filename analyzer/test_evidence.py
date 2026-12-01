@@ -184,6 +184,17 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(summary["requests"]["active"], 101)
         self.assertIn("k6 duró 20 s", " | ".join(problems))
 
+    def test_low_traffic_only_discards_reference_windows(self):
+        path = self.data / "run.json.gz"
+        path.write_bytes(k6_content(per_second=RATE - 1))
+        _, _, _, problems = evidence.k6_window(path, WINDOW, RATE)
+        self.assertEqual(len(problems), 2)
+        _, _, summary, problems = evidence.k6_window(path, WINDOW, RATE, require_traffic=False)
+        self.assertEqual(problems, [])
+        self.assertEqual(summary["low_traffic"], [
+            f"k6 hizo {summary['requests'][target]} solicitudes a {target} de {RATE * WINDOW:.0f} previstas"
+            for target in ("active", "preview")])
+
     def export(self, content=None, overrides=None, run_id="train-r5-1", **kwargs):
         metadata = {"run_id": run_id, "split": "train", "condition": "healthy", "fault": "none",
                     "load_profile": "r5", "rate": "5", "window": "60s", "warmup": "0s",
