@@ -57,7 +57,7 @@ def json_object(path):
 def load_configuration(*, manifest_path, parameters_path, model_path, model_version, isolation_mode):
     """Devuelve una instantánea serializable; None solo se usa en pruebas sintéticas."""
     manifest = json_object(manifest_path) if manifest_path else None
-    if manifest:
+    if manifest is not None:
         required = {"parameters_file", "parameters_sha256", "model_version", "model_sha256",
                     "model_threshold", "scikit_learn_version", "isolation_mode",
                     "decision_threshold", "score_weights", "evidence_version"}

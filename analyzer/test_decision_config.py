@@ -79,6 +79,11 @@ class ConfigurationTest(unittest.TestCase):
         with self.assertRaises(OSError):
             self.configuration()
 
+    def test_empty_manifest_cannot_disable_integrity_validation(self):
+        self.manifest_path.write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'incompleto'):
+            self.configuration()
+
     def test_version_or_mode_cannot_override_frozen_reference(self):
         for changes in ({'model_version': 'other'}, {'isolation_mode': 'required'}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):

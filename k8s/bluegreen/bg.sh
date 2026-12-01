@@ -245,7 +245,11 @@ cmd_deploy() {
       Paused|Healthy)
         [ "$decision" = successful ] || { sleep 5; continue; }
         record deploy analysis-ok
-        log "✅ Análisis OK. PREVIEW ($PREVIEW_URL) espera promoción: ./bg.sh promote"
+        if [ "$phase" = Healthy ]; then
+          log "✅ Análisis OK. La revisión está Healthy y ya fue promovida"
+        else
+          log "✅ Análisis OK. PREVIEW ($PREVIEW_URL) espera promoción: ./bg.sh promote"
+        fi
         ro get rollout petclinic; return 0 ;;
       Degraded)
         record deploy analysis-failed

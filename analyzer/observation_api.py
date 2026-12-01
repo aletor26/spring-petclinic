@@ -79,6 +79,6 @@ app = create_app(os.getenv("PETCLINIC_K6_FILE"), os.getenv("PETCLINIC_DEPLOYMENT
                  mode=os.getenv("PETCLINIC_ANALYZER_MODE", "signals"),
                  isolation_mode=os.getenv("PETCLINIC_ISOLATION_MODE"),
                  model_version=os.getenv("PETCLINIC_MODEL_VERSION", "pendiente"),
-                 decision_manifest_path=os.getenv("PETCLINIC_DECISION_MANIFEST", str(DEFAULT_MANIFEST)),
+                 decision_manifest_path=os.getenv("PETCLINIC_DECISION_MANIFEST") or str(DEFAULT_MANIFEST),
                  parameters_path=os.getenv("PETCLINIC_PARAMETERS"),
                  analyzer_commit=os.getenv("PETCLINIC_ANALYZER_COMMIT", "unrecorded"))

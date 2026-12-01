@@ -231,7 +231,7 @@ def install_routes(app, *, runs_root, mode, model_path, model_version, analyzer_
     @app.get("/metrics", response_class=PlainTextResponse)
     def metrics():
         rows = history().find(limit=1)
-        rows = [row for row in rows if row["mode"] == mode]
+        rows = [row for row in rows if row["mode"] == mode and row.get("configuration")]
         lines = ["# HELP aiops_analyzer_score Puntaje de la ultima corrida evaluada.",
                  "# TYPE aiops_analyzer_score gauge",
                  "# HELP aiops_analyzer_available Veredicto disponible para la ultima corrida.",

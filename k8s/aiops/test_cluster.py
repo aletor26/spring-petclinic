@@ -1,5 +1,6 @@
 """Prueba aislada de los cinco estados de API y proveedor web de Argo v1.10.0."""
 import json
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -9,9 +10,13 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--context', default='kind-petclinic')
+parser.add_argument('--api', default='http://127.0.0.1:18000')
+args = parser.parse_args()
 output = root / 'records/cluster-smoke'
 output.mkdir(parents=True, exist_ok=True)
-base = 'http://127.0.0.1:18000'
+base = args.api.rstrip('/')
 for attempt in range(30):
     try:
         with urlopen(base + '/healthz', timeout=2) as response:
@@ -38,4 +43,4 @@ for scenario in ('aprobado', 'rechazado', 'dudoso', 'dudoso_sin_evidencia', 'no_
     path = output / (scenario + '.json')
     path.write_text(json.dumps(record), encoding='utf-8')
     subprocess.run([sys.executable, str(root / 'analyzer/create_observation.py'), str(path),
-                    '--output', str(output / (scenario + '.argo.json'))], check=True)
+                    '--context', args.context, '--output', str(output / (scenario + '.argo.json'))], check=True)

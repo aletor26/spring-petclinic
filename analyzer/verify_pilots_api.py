@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from fastapi.testclient import TestClient
+import httpx
 
 from decision_config import DEFAULT_MANIFEST
 from observation_api import create_app
@@ -22,6 +23,7 @@ def main():
     parser.add_argument('--parameters', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--analyzer-commit', default='unrecorded')
+    parser.add_argument('--api', help='API ya desplegada; usar historial vacío para exigir HTTP 201')
     args = parser.parse_args()
     expected = {'piloto-01': 'aprobado', 'piloto-02': 'rechazado', 'piloto-03': 'rechazado',
                 'piloto-04-b': 'aprobado', 'piloto-05': 'rechazado', 'piloto-06-b': 'aprobado',
@@ -43,7 +45,7 @@ def main():
         app = create_app(model_path=args.model, history_path=Path(temp) / 'pilots.sqlite3',
                          runs_root=args.runs_root, mode='signals', decision_manifest_path=args.manifest,
                          parameters_path=args.parameters, analyzer_commit=args.analyzer_commit)
-        with TestClient(app) as client:
+        with (httpx.Client(base_url=args.api, timeout=120) if args.api else TestClient(app)) as client:
             health = client.get('/healthz')
             if health.status_code != 200:
                 raise SystemExit('Configuración no disponible: ' + health.text)
