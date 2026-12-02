@@ -1,0 +1,51 @@
+{
+  "uid": "aiops-observation",
+  "title": "AIOps — decisiones en observación",
+  "description": "Veredictos guardados; ninguna promoción o reversión automática. Los datos sintéticos se excluyen.",
+  "schemaVersion": 39,
+  "version": 2,
+  "tags": ["petclinic", "aiops"],
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Puntaje de la última evaluación (historial completo en API)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 0},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_score{synthetic=\"false\"}", "legendFormat": "{{version}}"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 100, "unit": "none", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 75}]}}, "overrides": []}
+    },
+    {
+      "id": 2, "type": "stat", "title": "Veredicto disponible",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 8, "x": 0, "y": 9},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_available{synthetic=\"false\"}", "instant": true}]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Habría bloqueado la promoción",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 8, "x": 8, "y": 9},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_would_block_promotion{synthetic=\"false\"}", "instant": true}]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Problema compartido de PostgreSQL",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 8, "x": 16, "y": 9},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_shared_problem{synthetic=\"false\"}", "instant": true}]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Evaluaciones persistidas por veredicto",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 16, "x": 0, "y": 14},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_decisions_total{synthetic=\"false\"}", "instant": true, "legendFormat": "{{verdict}}"}]
+    },
+    {
+      "id": 6, "type": "stat", "title": "Procesamiento medio de C (no MTTD)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 8, "x": 16, "y": 14},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_processing_seconds_sum{synthetic=\"false\"} / aiops_analyzer_processing_seconds_count{synthetic=\"false\"}", "instant": true}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    }
+  ]
+}

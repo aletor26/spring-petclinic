@@ -1,0 +1,67 @@
+name: Analyzer integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['analyzer/**', 'k8s/aiops/**', '.github/workflows/analyzer-tests.yml']
+  push:
+    branches: [main, feature/integracion-analizador]
+    paths: ['analyzer/**', 'k8s/aiops/**', '.github/workflows/analyzer-tests.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: analyzer/requirements-test.txt
+      - run: python -m pip install -r analyzer/requirements-test.txt -c analyzer/constraints-model02.txt
+      - run: python -m unittest discover -s analyzer -v
+      - run: bash -n k8s/aiops/deploy.sh k8s/aiops/observe.sh k8s/bluegreen/bg.sh k8s/bluegreen/scenario.sh
+  cluster-observation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: petclinic
+      - name: Build analyzer and load image
+        run: |
+          docker build --build-arg ANALYZER_COMMIT="$GITHUB_SHA" -t aiops-analyzer:integration -f analyzer/Dockerfile analyzer
+          kind load docker-image aiops-analyzer:integration --name petclinic
+      - name: Install Argo Rollouts v1.10.0 in isolated cluster
+        run: |
+          kubectl create namespace argo-rollouts
+          kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/download/v1.10.0/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=180s
+      - name: Deploy exact manifests with explicit simulation mode
+        run: |
+          kubectl create namespace petclinic
+          kubectl -n petclinic create configmap aiops-config --from-file=analyzer/config/parametros-senales.json --from-file=analyzer/config/referencia-decision.json
+          printf 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: k6-results\n  namespace: petclinic\nspec:\n  accessModes: [ReadWriteOnce]\n  resources:\n    requests:\n      storage: 1Gi\n' | kubectl apply -f -
+          kubectl apply -f k8s/aiops/analyzer.yaml
+          kubectl -n petclinic set env deployment/aiops-analyzer PETCLINIC_ANALYZER_MODE=mock PETCLINIC_MODEL=
+          kubectl -n petclinic rollout status deployment/aiops-analyzer --timeout=180s
+          kubectl apply -f k8s/aiops/analysis-template.yaml
+      - name: Verify API and Argo dryRun for every verdict
+        run: |
+          kubectl -n petclinic port-forward svc/aiops-analyzer 18000:80 > /tmp/aiops-forward.log 2>&1 &
+          python k8s/aiops/test_cluster.py
+      - name: Preserve cluster observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aiops-cluster-observation
+          path: records/cluster-smoke/
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n petclinic get pods,analysisrun -o wide
+          kubectl -n petclinic logs deployment/aiops-analyzer --tail=100
+          kubectl -n argo-rollouts logs deployment/argo-rollouts --tail=100

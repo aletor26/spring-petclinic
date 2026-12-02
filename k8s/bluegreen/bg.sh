@@ -17,7 +17,8 @@
 #   ./bg.sh down                             Borra el clúster y el registro local
 set -euo pipefail
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HERE/analysis_state.sh"
 REPO="$(cd "$HERE/../.." && pwd)"
 CLUSTER=petclinic
 NS=petclinic
@@ -48,6 +49,17 @@ default_version() {  # commit corto (+ -dirty si hay cambios sin commitear en el
 }
 
 # ---------- trazabilidad ----------
+current_analysis_run() {
+  local uid hash
+  uid=$(k get rollout petclinic -o jsonpath='{.metadata.uid}')
+  hash=$(k get rollout petclinic -o jsonpath='{.status.currentPodHash}')
+  # Excluir los AnalysisRun independientes de observación y los de otra revisión.
+  k get analysisrun -o json | jq -r --arg uid "$uid" --arg hash "$hash" '
+    [.items[] | select(any(.metadata.ownerReferences[]?; .uid == $uid and .kind == "Rollout"))
+     | select(any(.spec.args[]?; .name == "preview-hash" and .value == $hash))]
+    | sort_by(.metadata.creationTimestamp) | last | .metadata.name // empty'
+}
+
 record() {  # record <accion> <resultado>
   mkdir -p "$(dirname "$RECORDS")"
   local image stable current ar ar_phase="" window version rate warmup
@@ -58,12 +70,23 @@ record() {  # record <accion> <resultado>
   window=$(analysis_arg window)
   rate=$(analysis_arg rate)
   warmup=$(analysis_arg warmup)
-  ar=$(k get analysisrun --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}' 2>/dev/null || true)
+  ar=$(current_analysis_run 2>/dev/null || true)
   if [ -n "$ar" ]; then ar_phase=$(k get analysisrun "$ar" -o jsonpath='{.status.phase}' 2>/dev/null || true); fi
   local fault; fault=$(k get rollout petclinic -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="FAULT")].value}' 2>/dev/null || true)
   printf '{"time":"%s","action":"%s","result":"%s","version":"%s","fault":"%s","commit":"%s","image":"%s","stable_hash":"%s","preview_hash":"%s","active_version":"%s","window":"%s","rate":"%s","load_profile":"%s","warmup":"%s","analysis_run":"%s","analysis_phase":"%s","k6_scenario":"k6/load.js"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$version" "${fault:-none}" "$(commit_id)" "$image" "$stable" "$current" \
     "$(version_at $ACTIVE_URL)" "$window" "$rate" "${rate:+r$rate}" "$warmup" "$ar" "$ar_phase" >> "$RECORDS"
+  # scenario.sh necesita terminar primero sus inyecciones y etiqueta la exportación.
+  # En deploy directo, exportar al concluir el análisis, también cuando k6 falla.
+  if [ "$1" = deploy ] && [ "${AIOPS_EXPORT_OWNER:-}" != scenario ] && [ "${AIOPS_OBSERVATION:-on}" != off ]; then
+    case "$ar_phase" in
+      Successful|Failed|Error|Inconclusive)
+        if k get deployment aiops-analyzer >/dev/null 2>&1; then
+          "${PYTHON:-python3}" "$REPO/analyzer/export_window.py" --analysis-run "$ar" --solo-evidencia \
+            || log 'Aviso: falló la exportación/observación C; se conserva el resultado original del análisis'
+        fi ;;
+    esac
+  fi
 }
 
 # ---------- infraestructura ----------
@@ -212,13 +235,32 @@ cmd_deploy() {
   log "FAULT=${fault:-none}; carga=$rate/s por versión; calentamiento=$warmup; ventana medida=$window"
   wait_observed
   sleep 5
-  local i phase
+  local i phase ar ar_phase decision
   for i in $(seq 1 480); do   # hasta 40 min
     phase=$(k get rollout petclinic -o jsonpath='{.status.phase}')
+    ar=$(current_analysis_run)
+    ar_phase=""
+    if [ -n "$ar" ]; then ar_phase=$(k get analysisrun "$ar" -o jsonpath='{.status.phase}'); fi
+    decision=$(analysis_decision "$phase" "$ar_phase")
+    if [ "$decision" = inconclusive ]; then
+      record deploy analysis-inconclusive
+      log "Análisis Inconclusive: requiere revisión; no se considera aprobado"
+      ro get rollout petclinic
+      return 2
+    fi
+    if [ "$decision" = failed ]; then
+      record deploy analysis-failed
+      fail "El AnalysisRun terminó en $ar_phase; no promover"
+    fi
     case "$phase" in
-      Paused)
+      Paused|Healthy)
+        [ "$decision" = successful ] || { sleep 5; continue; }
         record deploy analysis-ok
-        log "✅ Análisis OK. PREVIEW ($PREVIEW_URL) espera promoción: ./bg.sh promote"
+        if [ "$phase" = Healthy ]; then
+          log "✅ Análisis OK. La revisión está Healthy y ya fue promovida"
+        else
+          log "✅ Análisis OK. PREVIEW ($PREVIEW_URL) espera promoción: ./bg.sh promote"
+        fi
         ro get rollout petclinic; return 0 ;;
       Degraded)
         record deploy analysis-failed
@@ -233,6 +275,11 @@ cmd_deploy() {
 }
 
 cmd_promote() {
+  local ar ar_phase
+  ar=$(current_analysis_run)
+  [ -n "$ar" ] || fail "No hay AnalysisRun para esta revisión"
+  ar_phase=$(k get analysisrun "$ar" -o jsonpath='{.status.phase}')
+  [ "$ar_phase" = Successful ] || fail "No promover: el AnalysisRun está en $ar_phase"
   log "Promoviendo PREVIEW -> ACTIVE"
   ro promote petclinic
   ro status petclinic --timeout 180s
@@ -288,6 +335,8 @@ cmd_load() {
     grafana/k6:0.57.0 run --quiet --out "json=/k6/results/$file" /k6/load.js
 }
 
+# Permite probar las funciones con dobles de Docker/kubectl, sin tocar un clúster.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 case "${1:-}" in
   up)       shift; cmd_up "$@" ;;
   deploy)   shift; cmd_deploy "$@" ;;

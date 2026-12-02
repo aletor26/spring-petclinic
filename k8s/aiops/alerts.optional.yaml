@@ -1,0 +1,20 @@
+# Alternativa al emisor directo, NO usar ambos a la vez.
+# No garantiza un aviso por evaluación: el emisor notifications.py sí registra
+# un único intento por corrida en SQLite. Ambos permanecen desactivados durante la línea base.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aiops-verdict
+  namespace: monitoring
+spec:
+  groups:
+    - name: aiops-observation
+      rules:
+        - alert: AiopsWouldBlockPromotion
+          expr: aiops_analyzer_would_block_promotion{synthetic="false"} == 1
+          for: 0m
+          labels:
+            severity: warning
+            mode: observation
+          annotations:
+            summary: "El analizador habría bloqueado la promoción de {{ $labels.version }}"

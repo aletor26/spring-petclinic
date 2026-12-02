@@ -219,7 +219,10 @@ class EvidenceTest(unittest.TestCase):
         self.assertTrue(result["valid_window"], result["problems"])
         run = self.data / "runs" / "train-r5-1"
         self.assertEqual({p.name for p in run.iterdir()},
-                         {"metadata.json", "metrics.json", "logs.jsonl", "run.json.gz"})
+                         {"metadata.json", "metrics.json", "logs.jsonl", "run.json.gz", "export-completion.json"})
+        completion = json.loads((run / 'export-completion.json').read_text())
+        self.assertEqual(completion['run_id'], result['run_id'])
+        self.assertGreater(evidence.epoch(completion['export_finished_at']), 0)
         row, = self.rows("ventanas.csv")
         self.assertEqual((row["revision"], row["target"], row["split"]), ("aaa", "active", "train"))
         self.assertNotIn("fault", row)

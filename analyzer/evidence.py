@@ -301,14 +301,18 @@ def unhealthy_reasons(health):
     return reasons
 
 
+def log_query(hashes):
+    pattern = "|".join(sorted(hashes.values()))
+    for pod_hash in hashes.values():
+        selector(pod_hash)  # valida antes de construir la consulta
+    return ('{namespace="petclinic",app="petclinic",level=~"WARN|ERROR",'
+            f'rollouts_pod_template_hash=~"{pattern}"}}')
+
+
 def collect_logs(loki, hashes, start, end):
     """Logs WARN y ERROR de ambas versiones, en orden. `hashes` es {target: hash}."""
     targets = {pod_hash: target for target, pod_hash in hashes.items()}
-    pattern = "|".join(sorted(targets))
-    for pod_hash in targets:
-        selector(pod_hash)  # valida antes de construir la consulta
-    query = ('{namespace="petclinic",app="petclinic",level=~"WARN|ERROR",'
-             f'rollouts_pod_template_hash=~"{pattern}"}}')
+    query = log_query(hashes)
     cursor, finish = int(start * 1e9), int(end * 1e9)
     seen, logs = set(), []
     while cursor < finish:

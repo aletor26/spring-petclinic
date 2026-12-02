@@ -1,0 +1,9 @@
+# Solo para una instancia aislada de pruebas. No enviar a personas ni webhooks.
+route:
+  receiver: discard
+  group_by: [alertname, run_id]
+  group_wait: 1s
+  group_interval: 1s
+  repeat_interval: 1h
+receivers:
+  - name: discard

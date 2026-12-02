@@ -1,0 +1,122 @@
+# Aplicar solo en una ventana coordinada, después de construir y cargar la imagen.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aiops-state
+  namespace: petclinic
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aiops-evidence
+  namespace: petclinic
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aiops-analyzer
+  namespace: petclinic
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: aiops-analyzer
+  template:
+    metadata:
+      labels:
+        app: aiops-analyzer
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: analyzer
+          image: aiops-analyzer:integration
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: PETCLINIC_ANALYZER_MODE
+              value: signals
+            - name: PETCLINIC_ISOLATION_MODE
+              value: observation
+            - name: PETCLINIC_RUNS_ROOT
+              value: /evidence/runs
+            - name: PETCLINIC_HISTORY
+              value: /state/analyses.sqlite3
+            - name: PETCLINIC_MODEL
+              value: /state/model/if-v2-referencia-02.joblib
+            - name: PETCLINIC_MODEL_VERSION
+              value: if-v2-referencia-02
+            - name: PETCLINIC_DECISION_MANIFEST
+              value: /config/referencia-decision.json
+            - name: PETCLINIC_PARAMETERS
+              value: /config/parametros-senales.json
+            - name: PETCLINIC_ALERTS_ENABLED
+              value: "false"
+            - name: PETCLINIC_ALERTMANAGER_URL
+              value: http://kps-kube-prometheus-stack-alertmanager.monitoring.svc:9093
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /livez, port: http}
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: state, mountPath: /state}
+            - {name: results, mountPath: /k6-results, readOnly: true}
+            - {name: evidence, mountPath: /evidence, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: aiops-state
+        - name: results
+          persistentVolumeClaim:
+            claimName: k6-results
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: aiops-evidence
+        - name: config
+          configMap:
+            name: aiops-config
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aiops-analyzer
+  namespace: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: aiops-analyzer
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
