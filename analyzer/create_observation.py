@@ -1,5 +1,6 @@
 """Crea un AnalysisRun independiente en dryRun para un veredicto ya guardado."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -14,8 +15,10 @@ def analysis_run(template, record):
     values = {'run-id': record['run_id'], 'stable-hash': record['stable_hash'],
               'preview-hash': record['preview_hash'],
               'configuration-sha256': record['configuration']['configuration_sha256']}
+    identity = json.dumps(dict(values=values, analyzer_commit=record.get('analyzer_commit'),
+                               created_at=record.get('created_at')), sort_keys=True).encode()
     return dict(apiVersion='argoproj.io/v1alpha1', kind='AnalysisRun',
-                metadata=dict(generateName='aiops-observe-', namespace='petclinic',
+                metadata=dict(name='aiops-observe-' + hashlib.sha256(identity).hexdigest()[:24], namespace='petclinic',
                               labels={'app': 'aiops-analyzer', 'mode': 'observation'},
                               annotations={'aiops/run-id': record['run_id']}),
                 spec={**spec, 'args': [dict(name=name, value=value) for name, value in values.items()]})
@@ -31,9 +34,21 @@ def main():
     record = json.loads(args.record.read_text(encoding='utf-8-sig'))
     command = ['kubectl', '--context', args.context, '-n', 'petclinic']
     def kubectl(*parts, payload=None):
-        return json.loads(subprocess.check_output(command + list(parts), input=payload, timeout=30))
+        output = subprocess.check_output(command + list(parts), input=payload, timeout=30)
+        return json.loads(output) if output.strip() else None
     template = kubectl('get', 'analysistemplate', 'aiops-observation', '-o', 'json')
-    run = kubectl('create', '-f', '-', '-o', 'json', payload=json.dumps(analysis_run(template, record)).encode())
+    desired = analysis_run(template, record)
+    existing = kubectl('get', 'analysisrun', desired['metadata']['name'], '--ignore-not-found', '-o', 'json')
+    if existing:
+        if existing['spec'] != desired['spec']:
+            # Argo puede agregar valores por defecto; comparar la identidad y el dryRun.
+            if (existing['spec'].get('args') != desired['spec']['args']
+                    or existing['spec'].get('dryRun') != desired['spec']['dryRun']
+                    or existing['metadata'].get('annotations', {}).get('aiops/run-id') != record['run_id']):
+                raise ValueError('AnalysisRun existente con identidad distinta')
+        run = existing
+    else:
+        run = kubectl('create', '-f', '-', '-o', 'json', payload=json.dumps(desired).encode())
     deadline = time.monotonic() + args.timeout
     while time.monotonic() < deadline:
         run = kubectl('get', 'analysisrun', run['metadata']['name'], '-o', 'json')

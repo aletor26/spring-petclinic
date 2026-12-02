@@ -107,9 +107,33 @@ Monta k6 en solo lectura, copia exportaciones a aiops-evidence y usa aiops-state
 para SQLite y modelo. Configura PodMonitor y dashboard de Grafana. No aplica
 `alerts.optional.yaml`. No cambia PetClinic ni elimina evidencias.
 
+`export_window.py` llama automáticamente al cierre de C tras guardar una exportación.
+Esto también sucede cuando el AnalysisRun/k6 terminó con fallo. Por defecto usa
+`observe.sh`: no necesita compartir el filesystem de A con la API. Los deploy
+directos de bg.sh exportan al finalizar si C está desplegada. scenario.sh coordina
+una sola exportación después de terminar sus inyecciones; los pilotos notifican C.
+`AIOPS_OBSERVATION=off` desactiva el enlace de bg/scenario durante una línea base.
+`--no-analyzer` permite solo exportar. Las campañas finales usan esa opción y
+conservan sus resultados cerrados hasta el congelamiento del equipo.
+
 `observe.sh` importa una carpeta completa sin sobrescribir las existentes,
 llama a POST/GET y crea un AnalysisRun independiente en dryRun. Guarda el
-veredicto y Argo en `records/aiops/`, con identidad y configuración exactas.
+veredicto y Argo, con identidad y configuración exactas. Comprueba las huellas si
+la carpeta ya existía. El AnalysisRun tiene nombre determinista: repetir la
+entrega conserva la evaluación y reutiliza Argo. Usa aiops-observation.lock,
+independiente del bloqueo de la campaña de A, y no modifica PetClinic.
+
+Los recibos quedan en `records/aiops-delivery/`. Un fallo no cambia el resultado
+de k6 ni borra datos. Para recuperarlo, ejecutar:
+
+```shell
+python analyzer/complete_export.py /ruta/exportada/RUN_ID
+```
+
+El recibo solo dice delivered después de terminar la evaluación y la comprobación
+de Argo. Para finales, `--frozen-commit SHA_COMPLETO` es una declaración explícita
+del acuerdo del equipo; exige que coincida con HEAD y no haya cambios rastreados.
+La herramienta no busca ni abre otras carpetas y no decide el congelamiento.
 
 **Limitación temporal:** A exporta después del análisis original. Este flujo
 observa la corrida terminada y no fue un bloqueo preventivo de esa misma
@@ -117,7 +141,49 @@ corrida. El informe debe describir la evaluación posterior a la exportación.
 Con una API que comparte la carpeta del exportador, `--analyzer-url` notifica
 después del renombrado definitivo, incluyendo k6/AnalysisRun fallidos. Fallar
 la notificación no cambia ni borra la exportación. Para el servicio en PVC se
-usa observe.sh, que importa la carpeta antes de notificar.
+usa automáticamente observe.sh, que importa la carpeta antes de notificar.
+
+## Trazabilidad, tiempos y avisos
+
+Cada evaluación nueva guarda consultas de los targets y detalle de salud, SHA-256
+de metadata/metrics/logs, y del marcador export-completion.json si existe. A crea
+ese marcador después del renombrado final. Los pilotos antiguos carecen del
+marcador: no se inventa su hora de exportación.
+
+timing guarda inicio/fin de evaluación, processing_seconds y, cuando hay marcador,
+export_to_decision_seconds. detection_observed_at indica cuándo C terminó de
+observar una detección; no representa el inicio de la falla. online_mttd_seconds
+permanece null porque este flujo evalúa después de exportar. Para el informe:
+
+```shell
+python analyzer/report_history.py records/analyses.sqlite3 records/tiempos-C.csv
+```
+
+El lector abre SQLite en solo lectura y no recalcula. Conserva vacíos los tiempos
+ausentes de registros anteriores. /metrics suma decisiones persistidas y el
+tiempo de procesamiento aunque haya varias entre scrapes. El gauge del puntaje
+sigue representando la última evaluación. Grafana incluye contadores y tiempo
+medio de procesamiento, etiquetado explícitamente como distinto de MTTD.
+
+El envío directo a Alertmanager usa PETCLINIC_ALERTS_ENABLED=true y
+PETCLINIC_ALERTMANAGER_URL. Ambos manifiestos dejan el emisor desactivado por
+defecto. No activar a la vez alerts.optional.yaml: es una alternativa por gauge.
+La tabla notifications se crea en la misma base del historial; evaluación y
+notificación pendiente se guardan en una transacción. GET
+/analyses/RUN_ID/notification muestra disabled, pending, sending, sent o failed.
+
+Hay un único intento POST /api/v2/alerts por corrida, con etiquetas estables,
+incluidos avisos de aprobado. Repetir POST /analyses o reiniciar no duplica el
+envío, y activar alertas no envía registros de una línea base pasada. Un fallo
+HTTP no altera el veredicto. HTTP no permite garantizar una entrega exactamente
+una vez ante una caída de conexión: sending/failed requiere revisión y no se
+reintenta automáticamente. sent significa aceptación HTTP, no recepción por un
+destinatario. Los avisos expiran a los cinco minutos.
+
+El despliegue usa una etiqueta de imagen con el commit y exige cambios rastreados
+guardados. HISTORY_FILE permite una base separada al validar una versión nueva,
+conservando el archivo anterior. No sobrescribir registros históricos para añadir
+los campos nuevos.
 
 bg.sh identifica el AnalysisRun propietario de la revisión y excluye los
 análisis independientes. Paused con Inconclusive no se registra como aprobado;

@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: analyzer/requirements-test.txt
       - run: python -m pip install -r analyzer/requirements-test.txt -c analyzer/constraints-model02.txt
       - run: python -m unittest discover -s analyzer -v
-      - run: bash -n k8s/aiops/deploy.sh k8s/aiops/observe.sh k8s/bluegreen/bg.sh
+      - run: bash -n k8s/aiops/deploy.sh k8s/aiops/observe.sh k8s/bluegreen/bg.sh k8s/bluegreen/scenario.sh
   cluster-observation:
     runs-on: ubuntu-latest
     timeout-minutes: 15

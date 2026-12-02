@@ -1,4 +1,6 @@
-# No lo aplica deploy.sh: permanece desactivado durante la línea base.
+# Alternativa al emisor directo, NO usar ambos a la vez.
+# No garantiza un aviso por evaluación: el emisor notifications.py sí registra
+# un único intento por corrida en SQLite. Ambos permanecen desactivados durante la línea base.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

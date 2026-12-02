@@ -17,7 +17,7 @@
 #   ./bg.sh down                             Borra el clúster y el registro local
 set -euo pipefail
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/analysis_state.sh"
 REPO="$(cd "$HERE/../.." && pwd)"
 CLUSTER=petclinic
@@ -76,6 +76,17 @@ record() {  # record <accion> <resultado>
   printf '{"time":"%s","action":"%s","result":"%s","version":"%s","fault":"%s","commit":"%s","image":"%s","stable_hash":"%s","preview_hash":"%s","active_version":"%s","window":"%s","rate":"%s","load_profile":"%s","warmup":"%s","analysis_run":"%s","analysis_phase":"%s","k6_scenario":"k6/load.js"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$version" "${fault:-none}" "$(commit_id)" "$image" "$stable" "$current" \
     "$(version_at $ACTIVE_URL)" "$window" "$rate" "${rate:+r$rate}" "$warmup" "$ar" "$ar_phase" >> "$RECORDS"
+  # scenario.sh necesita terminar primero sus inyecciones y etiqueta la exportación.
+  # En deploy directo, exportar al concluir el análisis, también cuando k6 falla.
+  if [ "$1" = deploy ] && [ "${AIOPS_EXPORT_OWNER:-}" != scenario ] && [ "${AIOPS_OBSERVATION:-on}" != off ]; then
+    case "$ar_phase" in
+      Successful|Failed|Error|Inconclusive)
+        if k get deployment aiops-analyzer >/dev/null 2>&1; then
+          "${PYTHON:-python3}" "$REPO/analyzer/export_window.py" --analysis-run "$ar" --solo-evidencia \
+            || log 'Aviso: falló la exportación/observación C; se conserva el resultado original del análisis'
+        fi ;;
+    esac
+  fi
 }
 
 # ---------- infraestructura ----------
@@ -324,6 +335,8 @@ cmd_load() {
     grafana/k6:0.57.0 run --quiet --out "json=/k6/results/$file" /k6/load.js
 }
 
+# Permite probar las funciones con dobles de Docker/kubectl, sin tocar un clúster.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 case "${1:-}" in
   up)       shift; cmd_up "$@" ;;
   deploy)   shift; cmd_deploy "$@" ;;

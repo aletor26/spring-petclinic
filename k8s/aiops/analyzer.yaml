@@ -68,6 +68,10 @@ spec:
               value: /config/referencia-decision.json
             - name: PETCLINIC_PARAMETERS
               value: /config/parametros-senales.json
+            - name: PETCLINIC_ALERTS_ENABLED
+              value: "false"
+            - name: PETCLINIC_ALERTMANAGER_URL
+              value: http://kps-kube-prometheus-stack-alertmanager.monitoring.svc:9093
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {cpu: "1", memory: 1Gi}

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from evidence import (EVIDENCE_VERSION, FEATURES, EvidenceError, KubectlSource,
-                      collect_health, collect_logs, collect_target, epoch, iso, k6_window,
+                      collect_health, collect_logs, collect_target, epoch, iso, k6_window, log_query,
                       unhealthy_reasons)
 from k6_report import json_lines
 
@@ -188,6 +188,7 @@ def export_run(metadata, k6_name, row_target, dataset, data=DATA, fallback=None,
     for target, pod_hash in hashes.items():
         metrics["targets"][target] = collect_target(prometheus, pod_hash, start, end, rate)
     metrics["health"], metrics["health_detail"] = collect_health(prometheus, hashes, start, end)
+    metrics['queries'] = {'logs': log_query(hashes)}
     if metadata["split"] != "evaluation":
         # En la evaluación, estos problemas son justo lo que se quiere detectar.
         problems += unhealthy_reasons(metrics["health"])
@@ -205,6 +206,7 @@ def export_run(metadata, k6_name, row_target, dataset, data=DATA, fallback=None,
         for entry in logs:
             stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
     os.replace(partial, final)
+    write_json(final / "export-completion.json", {"run_id": run_id, "export_finished_at": iso(time.time())})
 
     if dataset:
         if problems:
@@ -239,6 +241,8 @@ def main():
     parser.add_argument("--fault", choices=sorted(FAULTS),
                         help="solo para postgres-down y oups, que bg.sh no registra")
     parser.add_argument("--analyzer-url", help="API opcional con acceso a la misma carpeta de exportaciones")
+    parser.add_argument("--no-analyzer", action="store_true", help="solo exportar; no evaluar ni consultar C")
+    parser.add_argument("--frozen-commit", help="commit acordado por el equipo, necesario para evaluar finales")
     output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument("--dataset", type=Path, help="p. ej. data/pilotos.csv o data/finales.csv")
     output.add_argument("--solo-evidencia", action="store_true",
@@ -285,15 +289,14 @@ def main():
     print(f"  logs WARN/ERROR: {len(logs)}")
     print("Ventana válida" if result["valid_window"]
           else "Ventana NO válida: " + " | ".join(result["problems"]))
-    if args.analyzer_url:
-        # Después del renombrado definitivo y también para análisis/k6 fallidos.
-        # Este aviso no cambia el resultado original ni borra la exportación.
-        from submit_export import submit
+    # También se ejecuta cuando k6/AnalysisRun terminó Failed. C no cambia ese resultado.
+    if not args.no_analyzer:
+        from complete_export import complete_export
         try:
-            observation = submit(DATA / "runs" / result["run_id"] / "metadata.json", args.analyzer_url)
-            print("Veredicto AIOps (observación): " + observation["verdict"])
+            complete_export(DATA / "runs" / result["run_id"], api=args.analyzer_url,
+                            frozen_commit=args.frozen_commit)
         except Exception as exc:
-            print(f"Aviso: la evidencia quedó guardada, pero la notificación AIOps falló: {exc}", file=sys.stderr)
+            print(f'Aviso: exportación conservada; falló el aviso a C: {exc}', file=sys.stderr)
     return 0
 
 

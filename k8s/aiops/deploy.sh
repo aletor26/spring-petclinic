@@ -6,7 +6,10 @@ REPO="$(cd "$HERE/../.." && pwd)"
 MODEL=${1:?Uso: deploy.sh /ruta/modelo02.joblib /ruta/pilotos/runs}
 RUNS=${2:?Falta carpeta de exportaciones completas}
 CLUSTER=${CLUSTER:-petclinic}
-IMAGE=${IMAGE:-aiops-analyzer:integration}
+IMAGE=${IMAGE:-aiops-analyzer:$(git -C "$REPO" rev-parse --short=12 HEAD)}
+HISTORY_FILE=${HISTORY_FILE:-analyses.sqlite3}
+[[ "$HISTORY_FILE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.sqlite3$ ]] || { echo 'HISTORY_FILE inválido'; exit 1; }
+git -C "$REPO" diff --quiet HEAD || { echo 'Guardar los cambios en un commit antes de desplegar'; exit 1; }
 IMPORTER="aiops-import-$$"
 kc() { kubectl --context "kind-$CLUSTER" "$@"; }
 k() { kc -n petclinic "$@"; }
@@ -26,7 +29,8 @@ docker build --build-arg "ANALYZER_COMMIT=$(git -C "$REPO" rev-parse HEAD)" -t "
 kind load docker-image "$IMAGE" --name "$CLUSTER"
 k create configmap aiops-config --from-file="$REPO/analyzer/config/parametros-senales.json" \
   --from-file="$REPO/analyzer/config/referencia-decision.json" --dry-run=client -o yaml | k apply -f -
-sed "s|image: aiops-analyzer:integration|image: $IMAGE|" "$HERE/analyzer.yaml" | kc apply -f -
+sed -e "s|image: aiops-analyzer:integration|image: $IMAGE|" \
+    -e "s|/state/analyses.sqlite3|/state/$HISTORY_FILE|" "$HERE/analyzer.yaml" | kc apply -f -
 trap 'k delete pod "$IMPORTER" --ignore-not-found --wait=false >/dev/null' EXIT
 k run "$IMPORTER" --image=busybox:1.37 --restart=Never --overrides='{"spec":{"securityContext":{"fsGroup":10001},"containers":[{"name":"import","image":"busybox:1.37","command":["sleep","600"],"volumeMounts":[{"name":"state","mountPath":"/state"},{"name":"evidence","mountPath":"/evidence"}]}],"volumes":[{"name":"state","persistentVolumeClaim":{"claimName":"aiops-state"}},{"name":"evidence","persistentVolumeClaim":{"claimName":"aiops-evidence"}}]}}'
 k wait --for=condition=Ready "pod/$IMPORTER" --timeout=120s

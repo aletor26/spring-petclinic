@@ -138,7 +138,7 @@ esac
 args=("$version" --window "$WINDOW" --rate "$RATE")
 [ -z "$fault" ] || args+=(--fault "$fault")
 deploy_code=0
-bash "$HERE/bg.sh" deploy "${args[@]}" || deploy_code=$?
+AIOPS_EXPORT_OWNER=scenario bash "$HERE/bg.sh" deploy "${args[@]}" || deploy_code=$?
 
 if [ -n "$injector" ]; then
   [ "$scenario" != oups ] || { happened oups_inicio && event oups_fin; } || true
@@ -159,7 +159,7 @@ analysis="$(jq -r .analysis_run <<<"$record")"
 # Repetir la corrida depende de si el análisis terminó, nunca de si detectó la falla.
 analysis_phase="$(jq -r .analysis_phase <<<"$record")"
 case "$result/$analysis_phase" in
-  analysis-ok/Successful|analysis-failed/Failed) ;;
+  analysis-ok/Successful|analysis-failed/Failed|analysis-failed/Error|analysis-inconclusive/Inconclusive) ;;
   *)
     [ -z "$mode" ] || bash "$HERE/bg.sh" abort || log "REVISAR: no se pudo descartar PREVIEW"
     fail "el análisis no terminó ($result, $analysis_phase): no uses esta corrida" ;;
@@ -175,6 +175,11 @@ fi
 log "Análisis de $version: $result ($analysis)"
 
 if [ -z "$mode" ]; then
+  export_args=(--analysis-run "$analysis" --solo-evidencia)
+  case "$scenario" in postgres-down|oups) export_args+=(--fault "$scenario");; esac
+  if [ "${AIOPS_OBSERVATION:-on}" = off ]; then export_args+=(--no-analyzer); fi
+  "${PYTHON:-python3}" "$REPO/analyzer/export_window.py" "${export_args[@]}" \
+    || log 'Aviso: falló la exportación; se conserva el resultado del despliegue'
   log "Falta la decisión: bg.sh promote o bg.sh abort"
   exit 0
 fi
@@ -183,8 +188,11 @@ if [ "$result" = analysis-ok ]; then
   bash "$HERE/bg.sh" abort
 fi
 export_args=(--analysis-run "$analysis" --dataset "$dataset")
+# Las finales quedan cerradas hasta el congelamiento. No se evalúan durante la campaña.
+if [ "$mode" = --final ]; then export_args+=(--no-analyzer); fi
+if [ "${AIOPS_OBSERVATION:-on}" = off ]; then export_args+=(--no-analyzer); fi
 case "$scenario" in
   postgres-down|oups) export_args+=(--fault "$scenario") ;;
 esac
-python3 "$REPO/analyzer/export_window.py" "${export_args[@]}"
+"${PYTHON:-python3}" "$REPO/analyzer/export_window.py" "${export_args[@]}"
 log "CORRIDA COMPLETA: $scenario ($version)"

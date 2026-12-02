@@ -26,7 +26,8 @@ class Window(BaseModel):
 def create_app(k6_path=None, deployments_path=None, model_path=None, *,
                history_path="records/analyses.sqlite3", runs_root="data/runs",
                mode="signals", isolation_mode=None, model_version="pendiente",
-               decision_manifest_path=DEFAULT_MANIFEST, parameters_path=None, analyzer_commit="unrecorded"):
+               decision_manifest_path=DEFAULT_MANIFEST, parameters_path=None, analyzer_commit="unrecorded",
+               alertmanager_url=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.history = History(history_path)
@@ -51,7 +52,8 @@ def create_app(k6_path=None, deployments_path=None, model_path=None, *,
 
     app = FastAPI(title="PetClinic AIOps", lifespan=lifespan)
     install_routes(app, runs_root=runs_root, mode=mode,
-                   model_path=model_path, model_version=model_version, analyzer_commit=analyzer_commit)
+                   model_path=model_path, model_version=model_version, analyzer_commit=analyzer_commit,
+                   alertmanager_url=alertmanager_url)
 
     @app.get("/observation/latency")
     def latency(min_samples: int = Query(2, ge=2), block_seconds: int | None = Query(None, ge=1)):
@@ -81,4 +83,6 @@ app = create_app(os.getenv("PETCLINIC_K6_FILE"), os.getenv("PETCLINIC_DEPLOYMENT
                  model_version=os.getenv("PETCLINIC_MODEL_VERSION", "pendiente"),
                  decision_manifest_path=os.getenv("PETCLINIC_DECISION_MANIFEST") or str(DEFAULT_MANIFEST),
                  parameters_path=os.getenv("PETCLINIC_PARAMETERS"),
-                 analyzer_commit=os.getenv("PETCLINIC_ANALYZER_COMMIT", "unrecorded"))
+                 analyzer_commit=os.getenv("PETCLINIC_ANALYZER_COMMIT", "unrecorded"),
+                 alertmanager_url=(os.getenv('PETCLINIC_ALERTMANAGER_URL')
+                                   if os.getenv('PETCLINIC_ALERTS_ENABLED', 'false') == 'true' else None))

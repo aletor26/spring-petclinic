@@ -3,14 +3,14 @@
   "title": "AIOps — decisiones en observación",
   "description": "Veredictos guardados; ninguna promoción o reversión automática. Los datos sintéticos se excluyen.",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "tags": ["petclinic", "aiops"],
   "timezone": "browser",
   "refresh": "15s",
   "time": {"from": "now-1h", "to": "now"},
   "panels": [
     {
-      "id": 1, "type": "timeseries", "title": "Puntaje por revisión",
+      "id": 1, "type": "timeseries", "title": "Puntaje de la última evaluación (historial completo en API)",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 9, "w": 24, "x": 0, "y": 0},
       "targets": [{"refId": "A", "expr": "aiops_analyzer_score{synthetic=\"false\"}", "legendFormat": "{{version}}"}],
@@ -33,6 +33,19 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 5, "w": 8, "x": 16, "y": 9},
       "targets": [{"refId": "A", "expr": "aiops_analyzer_shared_problem{synthetic=\"false\"}", "instant": true}]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Evaluaciones persistidas por veredicto",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 16, "x": 0, "y": 14},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_decisions_total{synthetic=\"false\"}", "instant": true, "legendFormat": "{{verdict}}"}]
+    },
+    {
+      "id": 6, "type": "stat", "title": "Procesamiento medio de C (no MTTD)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 5, "w": 8, "x": 16, "y": 14},
+      "targets": [{"refId": "A", "expr": "aiops_analyzer_processing_seconds_sum{synthetic=\"false\"} / aiops_analyzer_processing_seconds_count{synthetic=\"false\"}", "instant": true}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
     }
   ]
 }
