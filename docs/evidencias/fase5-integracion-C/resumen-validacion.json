@@ -266,10 +266,23 @@
     "configuration_sha256": "dc679d45343213017243a856968ef48b4dab450f14943d28e6368d122b290b37"
   },
   "shared_vm": {
-    "deployed": false,
-    "reason": "Pendiente acceso SSH desde una red autorizada"
+    "deployed": true,
+    "validated_utc": "2026-12-02T00:46:16Z",
+    "deployed_commit": "f5c2f897220def0aaae0fe1d9f06665b8b9c63d6",
+    "kubernetes": "v1.37.0",
+    "unit_tests_passed": 75,
+    "pilots_passed": 9,
+    "argo_pilots_passed": 3,
+    "persistence": true,
+    "prometheus": true,
+    "grafana": true,
+    "petclinic_spec_unchanged": true
   },
   "github_actions": "Desactivado para el repositorio; validación ejecutada localmente",
   "final_results_opened": false,
-  "main_merged": false
+  "main_merged": false,
+  "persistence_vm": {
+    "history_count": 9,
+    "history_sha256": "f425e71a6cf987602f07ba13699d7d66e276e67fa2e10d404291a5cba1a3f940"
+  }
 }

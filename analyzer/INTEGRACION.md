@@ -139,3 +139,21 @@ independiente posterior no bloquea el Rollout. No se activa autoPromotionEnabled
 
 Referencias: [dryRun e Inconclusive](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
 y [proveedor web](https://argo-rollouts.readthedocs.io/en/stable/analysis/web/).
+
+## Validación en la VM compartida
+
+La implementación del commit `f5c2f897220def0aaae0fe1d9f06665b8b9c63d6` quedó
+desplegada en `vm-devops-2`, Kubernetes v1.37.0 y Argo Rollouts v1.10.0. Pasaron
+las 75 pruebas y los nueve pilotos por HTTP; los tres casos requeridos de Argo
+produjeron Failed, Successful e Inconclusive, respectivamente, en dryRun.
+El historial de nueve evaluaciones persistió idéntico tras reiniciar el pod.
+Prometheus tiene el target activo y Grafana cargó los cuatro paneles del
+dashboard `aiops-observation`. La alerta opcional permanece desactivada.
+
+Se utiliza un checkout separado en `/home/ubuntu/spring-petclinic-c`. El
+checkout original del equipo y la especificación de PetClinic se conservaron.
+Las evidencias completas están en `records/vm-C/` de esa copia; el resumen
+publicable está en `docs/evidencias/fase5-integracion-C/validacion-vm.json`.
+La sesión tmux `aiops-c-api` mantiene un port-forward solo en loopback de la VM,
+puerto 18002. Desde SSH puede consultarse `localhost:18002/docs` mediante túnel.
+Esta validación no abrió resultados finales ni hizo merge a main.
