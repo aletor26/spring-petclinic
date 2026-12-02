@@ -1,220 +1,72 @@
 {
+  "validated_at": "2026-12-02T01:24:25.382943+00:00",
+  "tested_commit": "9544bed34cc85f0cf832bd94368d656513b80c57",
+  "unit_tests_passed": 86,
+  "image": "aiops-analyzer:9544bed34cc8",
+  "pilots_passed": 9,
+  "complete_deliveries": 3,
+  "repeat_created_extra_analysis": false,
   "history_count": 9,
   "history_unchanged_after_restart": true,
-  "missing_verdict_http": 503,
+  "legacy_history_unchanged": true,
+  "evidence_queries_and_hashes": true,
+  "processing_times_recorded": true,
+  "online_mttd_measured": false,
+  "cumulative_decisions": 9.0,
   "prometheus_target_up": true,
-  "prometheus_target": {
-    "namespace": "petclinic",
-    "pod": "aiops-analyzer-746fb457-5lhwn",
-    "job": "monitoring/aiops-analyzer"
-  },
-  "grafana": {
-    "uid": "aiops-observation",
-    "title": "AIOps — decisiones en observación",
-    "panels": 4
-  },
-  "verdict_alert_disabled": true,
+  "grafana_panels": 6,
+  "production_alerts_disabled": true,
+  "isolated_alertmanager_passed": true,
   "petclinic_spec_unchanged": true,
-  "original_checkout_commit": "b525b55e6f54b157a45c20581beb0d22d90db89a",
-  "deployed_commit": "f5c2f897220def0aaae0fe1d9f06665b8b9c63d6",
-  "configuration": {
-    "parameters": {
-      "latency": {
-        "min_ms": 20.0,
-        "persistence": 3,
-        "min_ms_by_operation": {
-          "GET /": 1.0,
-          "GET /owners/1": 3.0,
-          "GET /owners/find": 1.0,
-          "GET /owners?lastName=": 3.0,
-          "GET /owners?lastName=Davis": 3.0,
-          "GET /vets.html": 2.0,
-          "GET POST /owners/{id}/pets/{id}/visits/new": 2.0,
-          "POST POST /owners/{id}/pets/{id}/visits/new": 3.0
-        }
-      },
-      "memory": {
-        "min_growth": 1.0
-      },
-      "logs": {
-        "min_events": 2,
-        "rate_ratio": 2.0
-      }
-    },
-    "parameters_sha256": "6c747debcb58b78956ca2452871e795739ae74d7d1529264a969cdf42ff12e8c",
-    "model_version": "if-v2-referencia-02",
-    "model_sha256": "2c08e1906193338a3e995d29f844cbe3a051f5a89ebbcc55c7e5f50ec436d205",
-    "model_threshold": 0.56008875180758,
-    "isolation_mode": "observation",
-    "weights": {
-      "latency": 33.333333333333336,
-      "memory": 33.333333333333336,
-      "logs": 33.333333333333336,
-      "isolation_forest": 0.0
-    },
-    "decision_threshold": 75,
-    "manifest_sha256": "5f990c0e9b79143620960d1f02fbadf955f83eecc11b07007d18e697f4f9790d",
-    "evidence_version": 2,
-    "runtime_versions": {
-      "scikit-learn": "1.9.1",
-      "numpy": "2.5.5",
-      "scipy": "1.18.1",
-      "joblib": "1.6.0"
-    },
-    "configuration_sha256": "dc679d45343213017243a856968ef48b4dab450f14943d28e6368d122b290b37"
-  },
-  "kubernetes": "v1.37.0",
-  "argo_image": "quay.io/argoproj/argo-rollouts:v1.10.0",
-  "history_sha256": "f425e71a6cf987602f07ba13699d7d66e276e67fa2e10d404291a5cba1a3f940",
-  "validated_utc": "2026-12-02T00:46:16Z",
-  "prometheus_score_series": [
-    {
-      "version": "97784858c",
-      "score": 100.0
-    },
-    {
-      "version": "97784858c",
-      "score": 100.0
-    }
-  ],
-  "unit_tests_passed": 75,
+  "original_checkout_unchanged": true,
+  "final_results_opened": false,
+  "main_merged": false,
+  "history_sha256": "615f89c5a118cea9fba12cd69216976f1d230a745472cd571e0b32926ca9722e",
   "pilot_results": [
     {
       "pilot": "piloto-08-b",
-      "POST": 201,
-      "GET": 200,
       "verdict": "dudoso_sin_evidencia",
-      "score": null,
-      "evaluation": {
-        "problem_type": "postgres_shared_outage",
-        "detection": true,
-        "evaluable": true,
-        "would_block_promotion": true
-      }
+      "score": null
     },
     {
       "pilot": "piloto-02",
-      "POST": 201,
-      "GET": 200,
       "verdict": "rechazado",
-      "score": 66.6667,
-      "evaluation": {
-        "problem_type": null,
-        "detection": true,
-        "evaluable": true,
-        "would_block_promotion": true
-      }
+      "score": 66.6667
     },
     {
       "pilot": "piloto-04-b",
-      "POST": 201,
-      "GET": 200,
       "verdict": "aprobado",
-      "score": 100.0,
-      "evaluation": {
-        "problem_type": null,
-        "detection": false,
-        "evaluable": true,
-        "would_block_promotion": false
-      }
+      "score": 100.0
     },
     {
       "pilot": "piloto-03",
-      "POST": 201,
-      "GET": 200,
       "verdict": "rechazado",
-      "score": 66.6667,
-      "evaluation": {
-        "problem_type": null,
-        "detection": true,
-        "evaluable": true,
-        "would_block_promotion": true
-      }
+      "score": 66.6667
     },
     {
       "pilot": "piloto-05",
-      "POST": 201,
-      "GET": 200,
       "verdict": "rechazado",
-      "score": 100.0,
-      "evaluation": {
-        "problem_type": null,
-        "detection": true,
-        "evaluable": true,
-        "would_block_promotion": true
-      }
+      "score": 100.0
     },
     {
       "pilot": "piloto-07",
-      "POST": 201,
-      "GET": 200,
       "verdict": "rechazado",
-      "score": 66.6667,
-      "evaluation": {
-        "problem_type": null,
-        "detection": true,
-        "evaluable": true,
-        "would_block_promotion": true
-      }
+      "score": 66.6667
     },
     {
       "pilot": "piloto-06-b",
-      "POST": 201,
-      "GET": 200,
       "verdict": "aprobado",
-      "score": 100.0,
-      "evaluation": {
-        "problem_type": null,
-        "detection": false,
-        "evaluable": true,
-        "would_block_promotion": false
-      }
+      "score": 100.0
     },
     {
       "pilot": "piloto-09",
-      "POST": 201,
-      "GET": 200,
       "verdict": "aprobado",
-      "score": 100.0,
-      "evaluation": {
-        "problem_type": null,
-        "detection": false,
-        "evaluable": true,
-        "would_block_promotion": false
-      }
+      "score": 100.0
     },
     {
       "pilot": "piloto-01",
-      "POST": 201,
-      "GET": 200,
       "verdict": "aprobado",
-      "score": 100.0,
-      "evaluation": {
-        "problem_type": null,
-        "detection": false,
-        "evaluable": true,
-        "would_block_promotion": false
-      }
-    }
-  ],
-  "observations": [
-    {
-      "name": "aiops-observe-74xnw",
-      "run_id": "petclinic-55849c4fd4-8-pre",
-      "phase": "Successful",
-      "metric_phase": "Failed"
-    },
-    {
-      "name": "aiops-observe-fjx2n",
-      "run_id": "petclinic-54d87fd58d-18-pre",
-      "phase": "Successful",
-      "metric_phase": "Inconclusive"
-    },
-    {
-      "name": "aiops-observe-s962b",
-      "run_id": "petclinic-5854cf496b-16-pre",
-      "phase": "Successful",
-      "metric_phase": "Successful"
+      "score": 100.0
     }
   ]
 }

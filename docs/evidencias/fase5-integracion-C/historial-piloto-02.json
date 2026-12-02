@@ -92,7 +92,117 @@
     "start": "2026-12-01T01:37:28.781+00:00",
     "end": "2026-12-01T01:47:28.781+00:00",
     "evidence_version": 2,
-    "k6_sha256": "bca9726c7479f63093c0770550e0224156f8020057eb477091cd43d697946843"
+    "k6_sha256": "bca9726c7479f63093c0770550e0224156f8020057eb477091cd43d697946843",
+    "evidence_sha256": {
+      "metadata.json": "90d615ca8a165ece5b1c5ee711b8dfa11d6303b98756b3a2e8c10bb7bd90426d",
+      "metrics.json": "cafbdb5b5d27aa91cf687cf3d707fa56f0c12aca18d2f4f976804d099d302c3d",
+      "logs.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "queries": {
+      "targets": {
+        "active": {
+          "features": {
+            "vets_p95_ms": "1000 * histogram_quantile(0.95, sum by (le) (increase(http_server_requests_seconds_bucket{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\",uri=\"/vets.html\",method=\"GET\"}[600s])))",
+            "process_cpu_ratio": "avg(avg_over_time(process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}[600s]))",
+            "heap_mib": "avg(sum by (pod) (avg_over_time(jvm_memory_used_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\",area=\"heap\"}[600s]))) / 1048576",
+            "gc_pause_seconds": "avg(sum by (pod) (increase(jvm_gc_pause_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}[600s])))",
+            "pool_active_mean": "avg(sum by (pod) (increase(hikaricp_connections_usage_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}[600s]))) / 600"
+          },
+          "quality": {
+            "samples_by_pod": "sum by (pod) (count_over_time(process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}[600s]))",
+            "vets_requests": "sum(increase(http_server_requests_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\",uri=\"/vets.html\",method=\"GET\"}[600s]))"
+          },
+          "series": {
+            "up": "up{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "heap_used_bytes": "sum by (pod) (jvm_memory_used_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\",area=\"heap\"})",
+            "heap_max_bytes": "sum by (pod) (jvm_memory_max_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\",area=\"heap\"} > 0)",
+            "heap_after_gc": "{__name__=~\"jvm_memory_usage_after_gc.*\",namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "process_cpu_ratio": "process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "gc_pause_seconds_total": "sum by (pod) (jvm_gc_pause_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"})",
+            "pool_active": "hikaricp_connections_active{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "pool_pending": "hikaricp_connections_pending{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "pool_max": "hikaricp_connections_max{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "pool_usage_seconds_total": "hikaricp_connections_usage_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "pool_usage_count": "hikaricp_connections_usage_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "pool_timeouts_total": "hikaricp_connections_timeout_total{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"}",
+            "http_requests_total": "sum by (pod, uri, method, status) (http_server_requests_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"7bd944f4f5\"})",
+            "restarts_total": "kube_pod_container_status_restarts_total{namespace=\"petclinic\",pod=~\"petclinic-7bd944f4f5-.+\"}"
+          }
+        },
+        "preview": {
+          "features": {
+            "vets_p95_ms": "1000 * histogram_quantile(0.95, sum by (le) (increase(http_server_requests_seconds_bucket{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\",uri=\"/vets.html\",method=\"GET\"}[600s])))",
+            "process_cpu_ratio": "avg(avg_over_time(process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}[600s]))",
+            "heap_mib": "avg(sum by (pod) (avg_over_time(jvm_memory_used_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\",area=\"heap\"}[600s]))) / 1048576",
+            "gc_pause_seconds": "avg(sum by (pod) (increase(jvm_gc_pause_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}[600s])))",
+            "pool_active_mean": "avg(sum by (pod) (increase(hikaricp_connections_usage_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}[600s]))) / 600"
+          },
+          "quality": {
+            "samples_by_pod": "sum by (pod) (count_over_time(process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}[600s]))",
+            "vets_requests": "sum(increase(http_server_requests_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\",uri=\"/vets.html\",method=\"GET\"}[600s]))"
+          },
+          "series": {
+            "up": "up{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "heap_used_bytes": "sum by (pod) (jvm_memory_used_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\",area=\"heap\"})",
+            "heap_max_bytes": "sum by (pod) (jvm_memory_max_bytes{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\",area=\"heap\"} > 0)",
+            "heap_after_gc": "{__name__=~\"jvm_memory_usage_after_gc.*\",namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "process_cpu_ratio": "process_cpu_usage{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "gc_pause_seconds_total": "sum by (pod) (jvm_gc_pause_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"})",
+            "pool_active": "hikaricp_connections_active{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "pool_pending": "hikaricp_connections_pending{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "pool_max": "hikaricp_connections_max{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "pool_usage_seconds_total": "hikaricp_connections_usage_seconds_sum{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "pool_usage_count": "hikaricp_connections_usage_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "pool_timeouts_total": "hikaricp_connections_timeout_total{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"}",
+            "http_requests_total": "sum by (pod, uri, method, status) (http_server_requests_seconds_count{namespace=\"petclinic\",rollouts_pod_template_hash=\"55849c4fd4\"})",
+            "restarts_total": "kube_pod_container_status_restarts_total{namespace=\"petclinic\",pod=~\"petclinic-55849c4fd4-.+\"}"
+          }
+        }
+      },
+      "health": {
+        "postgres": {
+          "samples": 40,
+          "samples_expected": 40.0,
+          "not_ready_samples": 0,
+          "first_not_ready": null,
+          "last_not_ready": null,
+          "query": "kube_statefulset_status_replicas_ready{namespace=\"petclinic\",statefulset=\"petclinic-db\"}"
+        },
+        "active": {
+          "pods_expected": 2,
+          "ready_samples": 40,
+          "min_ready": 2,
+          "not_ready_samples": 0,
+          "restarts_by_pod": {
+            "petclinic-7bd944f4f5-bj9br": 0,
+            "petclinic-7bd944f4f5-jhgtn": 0
+          },
+          "restart_samples": 80,
+          "samples_expected": 40.0,
+          "queries": {
+            "ready_replicas": "kube_replicaset_status_ready_replicas{namespace=\"petclinic\",replicaset=\"petclinic-7bd944f4f5\"}",
+            "restarts": "kube_pod_container_status_restarts_total{namespace=\"petclinic\",container=\"petclinic\",pod=~\"petclinic-7bd944f4f5-.+\"}"
+          }
+        },
+        "preview": {
+          "pods_expected": 2,
+          "ready_samples": 40,
+          "min_ready": 2,
+          "not_ready_samples": 0,
+          "restarts_by_pod": {
+            "petclinic-55849c4fd4-sxb97": 0,
+            "petclinic-55849c4fd4-zpcs2": 0
+          },
+          "restart_samples": 80,
+          "samples_expected": 40.0,
+          "queries": {
+            "ready_replicas": "kube_replicaset_status_ready_replicas{namespace=\"petclinic\",replicaset=\"petclinic-55849c4fd4\"}",
+            "restarts": "kube_pod_container_status_restarts_total{namespace=\"petclinic\",container=\"petclinic\",pod=~\"petclinic-55849c4fd4-.+\"}"
+          }
+        }
+      },
+      "additional": {}
+    }
   },
   "mode": "signals",
   "synthetic": false,
@@ -153,6 +263,16 @@
   },
   "configuration_error": null,
   "model_version": "if-v2-referencia-02",
-  "analyzer_commit": "f5c2f897220def0aaae0fe1d9f06665b8b9c63d6",
-  "created_at": "2026-12-02T00:42:27.835738+00:00"
+  "analyzer_commit": "9544bed34cc85f0cf832bd94368d656513b80c57",
+  "timing": {
+    "evaluation_started_at": "2026-12-02T01:22:20.200606+00:00",
+    "evaluation_finished_at": "2026-12-02T01:22:21.335433+00:00",
+    "processing_seconds": 1.1348353660141584,
+    "detection_observed_at": "2026-12-02T01:22:21.335433+00:00",
+    "export_finished_at": null,
+    "export_to_decision_seconds": null,
+    "online_mttd_seconds": null,
+    "measurement": "post_export"
+  },
+  "created_at": "2026-12-02T01:22:21.335433+00:00"
 }
